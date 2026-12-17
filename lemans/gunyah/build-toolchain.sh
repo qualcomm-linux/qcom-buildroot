@@ -48,19 +48,23 @@ if [ ! -x "$LLVM/bin/clang" ]; then
 fi
 CLANG_DIR=$LLVM/lib/clang/${LLVM_VERSION%%.*}
 
-if [ ! -f "$LLVM/aarch64-linux-gnu/libc/lib/libc.a" ]; then
+# The resource manager and the C runtime link as static PIEs, and a cross
+# compiler need not default to PIC as the distro one does
+MUSL_CFLAGS="-march=armv8.5-a+rng -fPIC"
+MUSL=$LLVM/aarch64-linux-gnu/libc
+if [ "$(cat "$MUSL/.cflags" 2>/dev/null)" != "$MUSL_CFLAGS" ]; then
 	echo "build-toolchain.sh: musl $MUSL_VERSION"
 	clone musl $MUSL_VERSION https://git.musl-libc.org/git/musl
-	rm -rf "$SRC/musl/build"
+	rm -rf "$SRC/musl/build" "$MUSL"
 	mkdir "$SRC/musl/build"
 	(cd "$SRC/musl/build" &&
-		CROSS_COMPILE=$CROSS_COMPILE CFLAGS="-march=armv8.5-a+rng" \
+		CROSS_COMPILE=$CROSS_COMPILE CFLAGS="$MUSL_CFLAGS" \
 		LDFLAGS="-static" ../configure \
-			--prefix="$LLVM/aarch64-linux-gnu/libc" \
-			--syslibdir="$LLVM/aarch64-linux-gnu/libc/lib" \
+			--prefix="$MUSL" --syslibdir="$MUSL/lib" \
 			--build=aarch64-linux-gnu --target=aarch64-linux-gnu \
 			--enable-debug --disable-optimize >/dev/null &&
 		make -j"$JOBS" >/dev/null && make install >/dev/null)
+	echo "$MUSL_CFLAGS" > "$MUSL/.cflags"
 fi
 
 if [ ! -f "$CLANG_DIR/lib/linux/libclang_rt.builtins-aarch64.a" ]; then
