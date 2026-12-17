@@ -81,6 +81,22 @@ The firmware must run OP-TEE as the FF-A SPMC (TF-A `SPD=spmd`, OP-TEE
 `CFG_CORE_SEL1_SPMC=y`): dom0 and the guests reach OP-TEE through Xen's FF-A
 mediator.
 
+On Lemans, `GUNYAH=y` (the default on `features/lemans/security/dtpm-drtm-gunyah`,
+exclusive with `XEN=y`) launches the Gunyah hypervisor instead, with the
+same firmware. `make gunyah` builds the hypervisor (`GUNYAH_PATH`, default
+`$(ROOT)/gunyah/hyp`, platform `lemans`), its resource manager
+(`GUNYAH_RM_PATH`) and C runtime (`GUNYAH_CRT_PATH`) in `$(ROOT)/out/gunyah`
+and packages them into `hypvm.bin`. Their LLVM toolchain, musl, libfdt and
+QCBOR sysroot and Python tools come from `make gunyah-toolchain`
+(`lemans/gunyah/build-toolchain.sh`, into `GUNYAH_TOOLCHAIN`, default
+`$(ROOT)/toolchains/gunyah`; `gunyah` runs it when they are missing). With
+`DRTM=y`, `make uki` packs `dlme.img` (Gunyah, the HLOS device tree, kernel
+and initramfs, `lemans/dlme/mkdlme-gunyah.py`) on the ESP. Gunyah measures
+the HLOS kernel, initramfs and command line into PCR 19 before any VM runs,
+closes TPM locality 2 and boots the HLOS, which owns all devices and the
+rest of the DDR and reaches OP-TEE with the FF-A calls Gunyah passes through.
+The HLOS console is `ttyMSM0`, shared with Gunyah's log.
+
 Building them needs, besides the usual host tools, a host `ffmpeg` with
 libx264, libx265 and libvpx (the video test streams). Proprietary SDKs are
 never part of the image: the inference test gets the Qualcomm AI Runtime

@@ -12,9 +12,10 @@
 #                              (uefi partition image; a FIT despite the .elf name)
 #
 # Boot sequence: XBL → U-Boot SPL → TF-A BL31 → OP-TEE OS → U-Boot proper → Linux
-# (XEN=y DRTM=y, the default on this branch: ... → U-Boot proper → DRTM
-# dynamic launch → Xen → dom0 Linux, with OP-TEE as the S-EL1 SPMC under the
-# TF-A SPMD; see the dlme target)
+# (GUNYAH=y DRTM=y, the default on this branch: ... → U-Boot proper → DRTM
+# dynamic launch → Gunyah → HLOS Linux, with OP-TEE as the S-EL1 SPMC under
+# the TF-A SPMD; see the gunyah and dlme targets. XEN=y GUNYAH=n launches
+# Xen and dom0 instead.)
 # U-Boot SPL replaces TF-A BL2 as the first open-source stage.
 # TF-A BL31 (Secure Monitor) remains resident at EL3 after boot.
 # Signing uses qtestsign (open-source, local — no QTI CASS access required).
@@ -86,23 +87,34 @@ override COMPILE_S_KERNEL  := 64
 CFG_TEE_CORE_LOG_LEVEL := 2
 
 ################################################################################
-# Xen and DRTM
+# Gunyah, Xen and DRTM
 #
-# This branch boots Xen as the DRTM dynamically launched measured environment,
-# so both default to y here (qcom/test.mk defaults XEN to n for other boards):
-#   XEN=y   the firmware runs OP-TEE as the S-EL1 SPMC under the TF-A SPMD
-#           (Xen reaches OP-TEE through its FF-A mediator only), and the ESP
-#           boots Xen with dom0 (see the xen and xen-esp targets).
-#   DRTM=y  BL31 carries the Arm DRTM (DEN0113) service, the dynamic launch
-#           Xen is started through: the ESP carries dlme.img (Xen and dom0),
-#           which U-Boot's default boot command launches.
-# XEN=n DRTM=n builds the plain OP-TEE boot of features/lemans/security/dtpm.
-# This branch's U-Boot boots only through the launch: a build without
-# dlme.img (XEN=n or DRTM=n) stops at its prompt; boot it with
+# This branch boots the Gunyah hypervisor as the DRTM dynamically launched
+# measured environment, so GUNYAH and DRTM default to y here (qcom/test.mk
+# defaults XEN to n for other boards):
+#   GUNYAH=y  the firmware runs OP-TEE as the S-EL1 SPMC under the TF-A SPMD,
+#             and dlme.img carries Gunyah (hypervisor, resource manager, C
+#             runtime) with the HLOS Linux, which reaches OP-TEE with FF-A
+#             calls Gunyah passes through (see the gunyah target).
+#   XEN=y     the same firmware; dlme.img carries Xen with dom0, which
+#             reaches OP-TEE through Xen's FF-A mediator (see the xen and
+#             xen-esp targets). GUNYAH and XEN exclude each other.
+#   DRTM=y    BL31 carries the Arm DRTM (DEN0113) service, the dynamic launch
+#             the hypervisor is started through: the ESP carries dlme.img,
+#             which U-Boot's default boot command launches.
+# GUNYAH=n XEN=n DRTM=n builds the plain OP-TEE boot of
+# features/lemans/security/dtpm. This branch's U-Boot boots only through the
+# launch: a build without dlme.img stops at its prompt; boot it with
 # 'run do_boot'.
 ################################################################################
-XEN  ?= y
-DRTM ?= y
+GUNYAH ?= y
+XEN    ?= n
+DRTM   ?= y
+ifeq ($(GUNYAH)$(XEN),yy)
+$(error GUNYAH=y and XEN=y exclude each other)
+endif
+# OP-TEE is the S-EL1 SPMC under the TF-A SPMD for either hypervisor
+FFA_SPMC := $(if $(filter y,$(GUNYAH) $(XEN)),y,n)
 
 ################################################################################
 # Buildroot package selection
@@ -257,8 +269,9 @@ CFG_IN_TREE_EARLY_TAS += qcom_pas/cff7d191-7ca0-4784-af13-48223b9a4fbe
 
 OPTEE_OS_COMMON_EXTRA_FLAGS += CFG_QCOM_GENI_SPI=y CFG_QUP_SPI_TEST=y
 
-# Under Xen, OP-TEE is the S-EL1 SPMC (TF-A SPD=spmd, manifest built into BL31).
-ifeq ($(XEN),y)
+# Under Gunyah or Xen, OP-TEE is the S-EL1 SPMC (TF-A SPD=spmd, manifest built
+# into BL31).
+ifeq ($(FFA_SPMC),y)
 OPTEE_OS_COMMON_EXTRA_FLAGS += CFG_CORE_SEL1_SPMC=y
 endif
 
@@ -398,7 +411,7 @@ help:
 	@echo "  U_BOOT_DEVICE_TREE    U-Boot device tree          (default: qcom/lemans-evk)"
 	@echo "  LINUX_CMDLINE         Kernel command line in UKI   (default: console=ttyMSM0 …)"
 	@echo "  SWIV_SCRIPT           Path to swiv_build_utility.py"
-	@echo "  TF_A_FLAGS            Extra flags for TF-A make   (default: PLAT=lemans_evk SPD=spmd SPMD_SPM_AT_SEL2=0; SPD=opteed with XEN=n)"
+	@echo "  TF_A_FLAGS            Extra flags for TF-A make   (default: PLAT=lemans_evk SPD=spmd SPMD_SPM_AT_SEL2=0; SPD=opteed with GUNYAH=n XEN=n)"
 	@echo "  QTESTSIGN_PATH        Path to qtestsign checkout (default: \$$(ROOT)/qtestsign)"
 	@echo "  UFS_PROVISION_XML     UFS provision layout        (default: provision_1_2.xml)"
 
@@ -506,7 +519,7 @@ u-boot-proper-clean:
 #   arm-trusted-firmware/build/lemans_evk/release/bl31/bl31.elf
 ################################################################################
 TF_A_EXPORTS = CROSS_COMPILE="$(AARCH64_CROSS_COMPILE)"
-ifeq ($(XEN),y)
+ifeq ($(FFA_SPMC),y)
 TF_A_FLAGS  ?= PLAT=lemans_evk SPD=spmd SPMD_SPM_AT_SEL2=0
 else
 TF_A_FLAGS  ?= PLAT=lemans_evk SPD=opteed
@@ -790,6 +803,10 @@ ifeq ($(XEN),y)
 	$(LINUX_EXPORTS) $(LINUX_PATH)/scripts/config --file $(LINUX_PATH)/.config \
 		$(foreach o,$(LINUX_XEN_DOM0_CONFIGS),-e $(o))
 endif
+ifeq ($(GUNYAH),y)
+	$(LINUX_EXPORTS) $(LINUX_PATH)/scripts/config --file $(LINUX_PATH)/.config \
+		$(foreach o,$(LINUX_GUNYAH_HLOS_CONFIGS),-e $(o))
+endif
 	$(LINUX_EXPORTS) $(MAKE) -C $(LINUX_PATH) olddefconfig
 
 # Xen dom0 (XEN=y), everything built in (no modules): the toolstack's
@@ -799,6 +816,10 @@ LINUX_XEN_DOM0_CONFIGS = XEN XEN_DOM0 XEN_DEV_EVTCHN XENFS XEN_COMPAT_XENFS \
 	XEN_SYS_HYPERVISOR XEN_GNTDEV XEN_GRANT_DEV_ALLOC XEN_PRIVCMD \
 	XEN_BLKDEV_BACKEND XEN_NETDEV_BACKEND HVC_XEN HVC_XEN_FRONTEND \
 	ARM_FFA_TRANSPORT
+
+# The Gunyah HLOS (GUNYAH=y): the FF-A transport to OP-TEE (the S-EL1 SPMC),
+# whose calls Gunyah passes through to the SPMD.
+LINUX_GUNYAH_HLOS_CONFIGS = ARM_FFA_TRANSPORT
 
 linux: linux-config linux-overlays
 	$(LINUX_EXPORTS) $(MAKE) -C $(LINUX_PATH) -j$(shell nproc) Image vmlinuz.efi
@@ -867,6 +888,9 @@ ifeq ($(DRTM),y)
 	$(MAKE) dlme
 endif
 endif
+ifeq ($(GUNYAH)$(DRTM),yy)
+	$(MAKE) dlme
+endif
 
 uki-clean:
 	rm -f $(LINUX_PATH)/uki.efi $(CURDIR)/lemans/output/efi.bin
@@ -922,22 +946,93 @@ xen-esp: xen
 	mcopy -o -i $(CURDIR)/lemans/output/efi.bin $(LINUX_DTB) ::/EFI/BOOT/lemans-evk.dtb
 
 ################################################################################
-# DRTM DLME (XEN=y DRTM=y): dlme.img on the ESP
+# Gunyah (GUNYAH=y) — the hypervisor, resource manager and C runtime
 #
-#   dlme  packs lemans/output/dlme.img with lemans/dlme/mkdlme.py: a 4 KiB
-#         trampoline (lemans/dlme/tramp.S), Xen's host device tree (the EVK
-#         memory banks, Xen's options, the dom0 kernel and initramfs as
-#         /chosen modules with the dom0 command line), Xen, the dom0 Image
-#         and the Buildroot initramfs, for the load address DLME_BASE; copies
+#   gunyah-toolchain  builds GUNYAH_TOOLCHAIN with lemans/gunyah/build-toolchain.sh
+#                     (auto-invoked by gunyah if missing): the LLVM release
+#                     with a musl libc and the compiler-rt builtins, the
+#                     libfdt and QCBOR sysroot, and the Python tools of the
+#                     Gunyah configure.py
+#   gunyah            builds the hypervisor (GUNYAH_PATH, platform lemans),
+#                     the resource manager (GUNYAH_RM_PATH) and the C runtime
+#                     (GUNYAH_CRT_PATH) out of tree in $(ROOT)/out/gunyah and
+#                     packages them into hypvm.bin, the image for
+#                     PLATFORM_LMA_BASE (DLME_BASE + 0x200000)
+#
+# Gunyah's lemans platform (config/platform/lemans.conf) fixes the DLME
+# layout mkdlme-gunyah.py packs; keep the two in step.
+################################################################################
+GUNYAH_PATH         ?= $(ROOT)/gunyah/hyp
+GUNYAH_RM_PATH      ?= $(ROOT)/gunyah/resource-manager
+GUNYAH_CRT_PATH     ?= $(ROOT)/gunyah/musl-c-runtime
+GUNYAH_SUPPORT_PATH ?= $(ROOT)/gunyah/support-scripts
+GUNYAH_TOOLCHAIN    ?= $(ROOT)/toolchains/gunyah
+GUNYAH_LLVM         ?= $(GUNYAH_TOOLCHAIN)/llvm
+GUNYAH_SYSROOT      ?= $(GUNYAH_TOOLCHAIN)/sysroot
+GUNYAH_VENV         ?= $(GUNYAH_TOOLCHAIN)/venv
+GUNYAH_QUALITY      ?= debug
+GUNYAH_FEATURESET    = gunyah-baseline
+GUNYAH_BUILD         = $(ROOT)/out/gunyah
+GUNYAH_HYPVM         = $(GUNYAH_BUILD)/hypvm.bin
+GUNYAH_EXPORTS       = LLVM=$(GUNYAH_LLVM) LOCAL_SYSROOT=$(GUNYAH_SYSROOT) \
+	PATH=$(GUNYAH_VENV)/bin:$$PATH
+GUNYAH_CONFIGURE     = platform=lemans featureset=$(GUNYAH_FEATURESET) \
+	quality=$(GUNYAH_QUALITY)
+
+.PHONY: gunyah gunyah-toolchain gunyah-clean
+
+gunyah-toolchain:
+	CROSS_COMPILE=$(AARCH64_CROSS_COMPILE) $(CURDIR)/lemans/gunyah/build-toolchain.sh \
+		$(GUNYAH_TOOLCHAIN) $(GUNYAH_SUPPORT_PATH)
+
+gunyah: $(if $(wildcard $(GUNYAH_LLVM)/bin/clang $(GUNYAH_SYSROOT)/lib/libqcbor.a),,gunyah-toolchain)
+	@test -f $(GUNYAH_PATH)/configure.py || { echo "GUNYAH_PATH=$(GUNYAH_PATH) is not a Gunyah tree"; exit 1; }
+	mkdir -p $(GUNYAH_BUILD)/hyp $(GUNYAH_BUILD)/rm $(GUNYAH_BUILD)/crt
+	cd $(GUNYAH_BUILD)/hyp && $(GUNYAH_EXPORTS) $(GUNYAH_PATH)/configure.py $(GUNYAH_CONFIGURE) && \
+		$(GUNYAH_EXPORTS) ninja
+	cd $(GUNYAH_BUILD)/rm && $(GUNYAH_EXPORTS) $(GUNYAH_RM_PATH)/configure.py $(GUNYAH_CONFIGURE) && \
+		$(GUNYAH_EXPORTS) ninja
+	cd $(GUNYAH_BUILD)/crt && $(GUNYAH_EXPORTS) $(GUNYAH_CRT_PATH)/configure.py $(GUNYAH_CONFIGURE) && \
+		$(GUNYAH_EXPORTS) ninja
+	$(GUNYAH_LLVM)/bin/llvm-strip -d -o $(GUNYAH_BUILD)/hyp.strip.elf \
+		$(GUNYAH_BUILD)/hyp/$(GUNYAH_QUALITY)/lemans/$(GUNYAH_FEATURESET)/hyp.elf
+	$(GUNYAH_LLVM)/bin/llvm-strip -d -o $(GUNYAH_BUILD)/resource-manager.strip.elf \
+		$(GUNYAH_BUILD)/rm/lemans/$(GUNYAH_QUALITY)/resource-manager
+	$(GUNYAH_LLVM)/bin/llvm-strip -d -o $(GUNYAH_BUILD)/runtime.strip.elf \
+		$(GUNYAH_BUILD)/crt/$(GUNYAH_QUALITY)/runtime
+	$(GUNYAH_EXPORTS) python3 $(GUNYAH_PATH)/tools/elf/package_apps.py \
+		-a $(GUNYAH_BUILD)/resource-manager.strip.elf \
+		-r $(GUNYAH_BUILD)/runtime.strip.elf \
+		$(GUNYAH_BUILD)/hyp.strip.elf -o $(GUNYAH_BUILD)/hypvm.elf
+	$(GUNYAH_EXPORTS) python3 $(GUNYAH_PATH)/tools/elf/elf_to_bin.py \
+		-b $$(($(DLME_BASE) + 0x200000)) -o $(GUNYAH_HYPVM) $(GUNYAH_BUILD)/hypvm.elf
+
+gunyah-clean:
+	rm -rf $(GUNYAH_BUILD)
+
+################################################################################
+# DRTM DLME (DRTM=y with GUNYAH=y or XEN=y): dlme.img on the ESP
+#
+#   dlme  packs lemans/output/dlme.img for the load address DLME_BASE, copies
 #         it to the root of efi.bin, and writes lemans/output/dlme-pcr.txt,
 #         the PCR 17/18/19 values a launch of it leaves (lemans/dlme/dlme-pcr.py).
+#         GUNYAH=y: lemans/dlme/mkdlme-gunyah.py packs a 4 KiB trampoline
+#         (lemans/dlme/tramp.S), hypvm.bin, the HLOS device tree (the EVK
+#         memory banks less Gunyah's carve-out, the HLOS command line and
+#         initramfs), the HLOS Image and the Buildroot initramfs.
+#         XEN=y: lemans/dlme/mkdlme.py packs the trampoline, Xen's host
+#         device tree (the EVK memory banks, Xen's options, the dom0 kernel
+#         and initramfs as /chosen modules with the dom0 command line), Xen,
+#         the dom0 Image and the Buildroot initramfs.
 #
 # U-Boot's default boot command (qcom_lemans_defconfig) loads dlme.img from
 # the ESP to DLME_BASE and runs 'drtm launch' with a DLME_REGION_SIZE region
 # whose DLME data starts at DLME_DATA_OFF: keep these in step with its
 # environment. The image must end below DLME_DATA_OFF. BL31 measures the image
-# into PCR 18; Xen (CONFIG_ARM_DRTM, drtm-tpm=<the TPM's FF-A ID>) measures
-# the dom0 kernel, initramfs and command line into PCR 19 at locality 2.
+# into PCR 18; the hypervisor measures the HLOS (dom0) kernel, initramfs and
+# command line into PCR 19 at locality 2 through the OP-TEE D-RTM TPM service
+# (Gunyah: hyp/platform/soc_lemans/src/drtm.c; Xen: CONFIG_ARM_DRTM,
+# drtm-tpm=<the TPM's FF-A ID>), then closes locality 2.
 ################################################################################
 DLME_IMG         = $(CURDIR)/lemans/output/dlme.img
 DLME_PCR         = $(CURDIR)/lemans/output/dlme-pcr.txt
@@ -945,12 +1040,38 @@ DLME_BASE        = 0x180000000
 DLME_REGION_SIZE = 0x10200000
 DLME_DATA_OFF    = 0x10000000
 XEN_DRTM_TPM    ?= 0x8100
-# The EVK's DDR banks for Xen. U-Boot does not fix up the DLME's device
-# tree, so another memory size needs its own banks here.
+# The EVK's DDR banks for the hypervisor's device tree. U-Boot does not fix up
+# the DLME's device tree, so another memory size needs its own banks here (and
+# in Gunyah's hyp/platform/soc_lemans/src/boot.c).
 DLME_BANKS       = 0x80000000:0x3ee00000,0xc0000000:0xfd00000,0xd0000000:0x1900000,0xd3500000:0x2cb00000,0x100000000:0x300000000,0x900000000:0x180000000,0xa80000000:0x180000000,0xd00000000:0x254100000
+# The HLOS device tree offset in dlme.img (Gunyah's HLOS_DT_BASE)
+GUNYAH_DLME_DT_OFF = 0x4000000
+# The HLOS command line under Gunyah, which shares the debug UART with it.
+# cpuidle.off=1: Gunyah's lemans platform has no PSCI CPU_SUSPEND power-down
+# states to offer.
+GUNYAH_HLOS_CMDLINE ?= console=ttyMSM0,115200 root=/dev/ram0 rw \
+	qcom_scm.download_mode=1 arm-smmu.disable_bypass=0 \
+	clk_ignore_unused pd_ignore_unused cpuidle.off=1
 
 .PHONY: dlme
 
+ifeq ($(GUNYAH),y)
+dlme: gunyah
+	@test -f $(CURDIR)/lemans/output/efi.bin || { echo "dlme: no efi.bin, run 'make uki'"; exit 1; }
+	$(AARCH64_CROSS_COMPILE)gcc -nostdlib -ffreestanding -Wl,-Ttext=0 \
+		-DDLME_DT_OFF=$(GUNYAH_DLME_DT_OFF) \
+		-Wl,--build-id=none -o $(GUNYAH_BUILD)/dlme-tramp.elf $(CURDIR)/lemans/dlme/tramp.S
+	$(AARCH64_CROSS_COMPILE)objcopy -O binary $(GUNYAH_BUILD)/dlme-tramp.elf $(GUNYAH_BUILD)/dlme-tramp.bin
+	python3 $(CURDIR)/lemans/dlme/mkdlme-gunyah.py $(DLME_IMG) $(GUNYAH_BUILD)/dlme-tramp.bin \
+		$(LINUX_DTB) $(GUNYAH_HYPVM) $(LINUX_PATH)/arch/arm64/boot/Image $(BR_INITRAMFS) \
+		$(DLME_BASE) '$(strip $(GUNYAH_HLOS_CMDLINE))' $(DLME_BANKS)
+	@test $$(stat -c %s $(DLME_IMG)) -le $$(($(DLME_DATA_OFF))) || \
+		{ echo "dlme.img does not end below DLME_DATA_OFF $(DLME_DATA_OFF)"; exit 1; }
+	python3 $(CURDIR)/lemans/dlme/dlme-pcr.py $(DLME_IMG) \
+		$(LINUX_PATH)/arch/arm64/boot/Image $(BR_INITRAMFS) '$(strip $(GUNYAH_HLOS_CMDLINE))' > $(DLME_PCR)
+	mcopy -o -i $(CURDIR)/lemans/output/efi.bin $(DLME_IMG) ::/dlme.img
+	@cat $(DLME_PCR)
+else
 dlme: xen
 	@test -f $(CURDIR)/lemans/output/efi.bin || { echo "dlme: no efi.bin, run 'make uki'"; exit 1; }
 	$(AARCH64_CROSS_COMPILE)gcc -nostdlib -ffreestanding -Wl,-Ttext=0 \
@@ -966,6 +1087,7 @@ dlme: xen
 		$(LINUX_PATH)/arch/arm64/boot/Image $(BR_INITRAMFS) '$(strip $(XEN_DOM0_CMDLINE))' > $(DLME_PCR)
 	mcopy -o -i $(CURDIR)/lemans/output/efi.bin $(DLME_IMG) ::/dlme.img
 	@cat $(DLME_PCR)
+endif
 
 ################################################################################
 # efi-kernel-only — Build an efi.bin that boots the full Yocto rootfs

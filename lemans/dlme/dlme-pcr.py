@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-"""dlme-pcr.py <dlme.img> <Image> <initrd> <dom0 cmdline>
+"""dlme-pcr.py <dlme.img> <Image> <initrd> <HLOS (dom0) cmdline>
 
 Print the D-RTM PCR values a dynamic launch of dlme.img leaves in both TPM
 banks (SHA-256 and SHA-384), replaying what measures them from the locality
@@ -12,9 +12,10 @@ PCR 17, TF-A's DCE (services/std_svc/drtm/drtm_measurements.c): the DCE
 PCR 18, the DCE: the PCR schema, the DCE public key (0x00), the DLME image
   (its file size: U-Boot passes ${filesize}), the DLME entry point offset
   (8 zero bytes), the separator.
-PCR 19, Xen (xen/arch/arm/drtm.c, drtm-tpm=): one event per dom0 object
-  whose data is the object's SHA-256: the kernel, the initramfs, the
-  command line without its NUL.
+PCR 19, the hypervisor (Gunyah: hyp/platform/soc_lemans/src/drtm.c; Xen:
+  xen/arch/arm/drtm.c, drtm-tpm=): one event per HLOS (dom0) object whose
+  data is the object's SHA-256: the kernel, the initramfs, the command line
+  without its NUL.
 
 Each event extends PCR = H(PCR || H(data)) in its bank."""
 import hashlib
