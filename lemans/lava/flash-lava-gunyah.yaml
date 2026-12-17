@@ -68,6 +68,6 @@ actions:
         successes:
         - message: GBOOT0 done
       - name: drtm-pcrs
-        command: uname -r; tpm2_pcrread sha256:17,18,19 sha384:17,18,19; echo "GB""OOT1" done
+        command: uname -r; ls /dev/tpm*; tpm2_pcrread sha256:17,18,19+sha384:17,18,19 && echo "GB""OOT1" done
         successes:
         - message: GBOOT1 done
