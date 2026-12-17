@@ -368,7 +368,23 @@ make -j8 all         <span class="cmt"># linux-firmware is fetched automatically
     <div class="step"><span class="num">4</span>
       <span class="title">Build the two flashable images <span class="hint">— no Yocto needed</span></span></div>
 <pre>make bootimage       <span class="cmt"># tz.mbn + uefi.elf — the signed boot chain</span>
-make efi             <span class="grn"># efi.bin — kernel UKI + Buildroot rootfs</span></pre>
+make uki             <span class="grn"># efi.bin — kernel UKI + Buildroot rootfs</span></pre>
+
+    <p class="note" id="lemans-gunyah">
+      <strong style="color:var(--text)">DRTM with Gunyah</strong>
+      (<code>features/lemans/security/dtpm-drtm-gunyah</code>, <code>GUNYAH=y DRTM=y</code> by default):
+      <code>make uki</code> also builds the Gunyah hypervisor and packs <code>dlme.img</code> on
+      <code>efi.bin</code>. U-Boot starts it through the Arm DRTM dynamic launch, and Gunyah
+      measures the kernel, initramfs and command line into PCR&nbsp;19 before it boots Linux.
+      The first build downloads and builds Gunyah's LLVM toolchain into
+      <code>toolchains/gunyah</code> (about 12&nbsp;GB). <code>GUNYAH=n XEN=y</code> launches Xen instead.
+      See <code>lemans/gunyah/README.md</code>.
+    </p>
+<pre>make gunyah          <span class="cmt"># hypervisor + resource manager → out/gunyah/hypvm.bin</span>
+make dlme            <span class="cmt"># dlme.img on efi.bin + the expected PCRs</span>
+cat lemans/output/dlme-pcr.txt
+<span class="cmt"># on the board, after boot: the PCRs must match dlme-pcr.txt</span>
+tpm2_pcrread sha256:17,18,19 sha384:17,18,19</pre>
 
   <!-- ─────────────────────── FLASHING ─────────────────────── -->
   <div class="highlight primary">
@@ -540,10 +556,18 @@ make flash-bootimage    <span class="grn"># reflash the boot chain</span></pre>
       <div class="label">Kernel change — Linux</div>
 <pre><span class="cmt"># rebuild the kernel (incremental — typically ~1–2 min)</span>
 make linux
-make efi             <span class="cmt"># repackage the EFI image / UKI (efi.bin)</span>
+make uki             <span class="cmt"># repackage the EFI image / UKI (efi.bin)</span>
 make flash-uki    <span class="grn"># reflash the kernel partition only — firmware untouched</span></pre>
     </div>
   </div>
+
+  <p class="note">
+    <strong style="color:var(--text)">Gunyah change</strong> (<code>gunyah/hyp</code>,
+    <code>gunyah/resource-manager</code>): <code>make dlme</code> rebuilds Gunyah, repacks
+    <code>dlme.img</code> on <code>efi.bin</code> and updates <code>dlme-pcr.txt</code>; then
+    <code>make flash-uki</code>. A kernel change under DRTM needs <code>make uki</code>, which
+    repacks <code>dlme.img</code> too.
+  </p>
 
   <p class="note" id="lemans-sign">
     <strong style="color:var(--text)">Lemans:</strong> SPL is signed locally via
