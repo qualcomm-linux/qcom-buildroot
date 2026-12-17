@@ -35,7 +35,7 @@ These are the Gunyah steps it runs:
 
 | Target | Does | Output |
 |---|---|---|
-| `gunyah-toolchain` | runs `lemans/gunyah/build-toolchain.sh` (once; `gunyah` runs it when the toolchain is missing) | `$(ROOT)/toolchains/gunyah/{llvm,sysroot,venv}` |
+| `gunyah-toolchain` | runs `lemans/gunyah/build-toolchain.sh`, which builds what is missing (`gunyah` runs it first) | `$(ROOT)/toolchains/gunyah/{llvm,sysroot,venv}` |
 | `gunyah` | builds the hypervisor (`platform=lemans featureset=gunyah-baseline quality=$(GUNYAH_QUALITY)`), the resource manager and the C runtime out of tree, and packages them | `$(ROOT)/out/gunyah/hypvm.bin` |
 | `dlme` | packs `dlme.img` with `lemans/dlme/mkdlme-gunyah.py`, copies it to `efi.bin`, and predicts the PCRs with `lemans/dlme/dlme-pcr.py` | `lemans/output/dlme.img`, `lemans/output/dlme-pcr.txt` |
 
@@ -46,7 +46,8 @@ It adds to them:
 - the aarch64 compiler-rt builtins;
 - a sysroot with libfdt v1.6.1 and the QCBOR v1.2 decoder, patched for
   Gunyah;
-- a venv with lark-parser, Cheetah3 and pyelftools.
+- a venv with lark-parser, CT3 (Cheetah; Cheetah3 3.2.6 breaks on
+  Python 3.12) and pyelftools. It is rebuilt when these pins change.
 
 Host tools: `cmake`, `ninja`, `curl`, `python3-venv`, `dtc` and `fdtput`.
 

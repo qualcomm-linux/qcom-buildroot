@@ -10,8 +10,8 @@
 #                   (aarch64-linux-gnu/libc) and the compiler-rt builtins for
 #                   aarch64-linux-gnu: the LLVM= of the builds
 #   <out>/sysroot   libfdt and the Gunyah-patched QCBOR decoder: LOCAL_SYSROOT=
-#   <out>/venv      the Python tools of configure.py (lark-parser, Cheetah3,
-#                   pyelftools)
+#   <out>/venv      the Python tools of configure.py (lark-parser, CT3 for
+#                   Cheetah, pyelftools)
 # musl and libfdt are built with ${CROSS_COMPILE}gcc (default
 # aarch64-linux-gnu-). Sources are fetched to <out>/src.
 set -euo pipefail
@@ -122,11 +122,16 @@ if [ ! -f "$SYSROOT/lib/libqcbor.a" ]; then
 	rm -f "$SYSROOT/include/UsefulBuf.h"
 fi
 
-if [ ! -x "$OUT/venv/bin/python3" ]; then
+# CT3 is Cheetah3 renamed: the import hook of Cheetah3 3.2.6 breaks on
+# Python 3.12
+PYTOOLS="lark_parser==0.8.9 CT3==3.4.0.post5 pyelftools==0.26"
+if [ "$(cat "$OUT/venv/.pytools" 2>/dev/null)" != "$PYTOOLS" ]; then
 	echo "build-toolchain.sh: Python tools"
+	rm -rf "$OUT/venv"
 	python3 -m venv "$OUT/venv"
-	"$OUT/venv/bin/pip" install -q lark_parser==0.8.9 Cheetah3==3.2.6 \
-		pyelftools==0.26
+	# shellcheck disable=SC2086
+	"$OUT/venv/bin/pip" install -q $PYTOOLS
+	echo "$PYTOOLS" > "$OUT/venv/.pytools"
 fi
 
 echo "build-toolchain.sh: LLVM=$LLVM LOCAL_SYSROOT=$SYSROOT venv $OUT/venv"

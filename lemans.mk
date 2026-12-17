@@ -949,7 +949,7 @@ xen-esp: xen
 # Gunyah (GUNYAH=y) — the hypervisor, resource manager and C runtime
 #
 #   gunyah-toolchain  builds GUNYAH_TOOLCHAIN with lemans/gunyah/build-toolchain.sh
-#                     (auto-invoked by gunyah if missing): the LLVM release
+#                     (run by gunyah; it builds what is missing): the LLVM release
 #                     with a musl libc and the compiler-rt builtins, the
 #                     libfdt and QCBOR sysroot, and the Python tools of the
 #                     Gunyah configure.py
@@ -985,7 +985,7 @@ gunyah-toolchain:
 	CROSS_COMPILE=$(AARCH64_CROSS_COMPILE) $(CURDIR)/lemans/gunyah/build-toolchain.sh \
 		$(GUNYAH_TOOLCHAIN) $(GUNYAH_SUPPORT_PATH)
 
-gunyah: $(if $(wildcard $(GUNYAH_LLVM)/bin/clang $(GUNYAH_SYSROOT)/lib/libqcbor.a),,gunyah-toolchain)
+gunyah: gunyah-toolchain
 	@test -f $(GUNYAH_PATH)/configure.py || { echo "GUNYAH_PATH=$(GUNYAH_PATH) is not a Gunyah tree"; exit 1; }
 	mkdir -p $(GUNYAH_BUILD)/hyp $(GUNYAH_BUILD)/rm $(GUNYAH_BUILD)/crt
 	cd $(GUNYAH_BUILD)/hyp && $(GUNYAH_EXPORTS) $(GUNYAH_PATH)/configure.py $(GUNYAH_CONFIGURE) && \

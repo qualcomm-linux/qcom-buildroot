@@ -89,7 +89,7 @@ same firmware. `make gunyah` builds the hypervisor (`GUNYAH_PATH`, default
 and packages them into `hypvm.bin`. Their LLVM toolchain, musl, libfdt and
 QCBOR sysroot and Python tools come from `make gunyah-toolchain`
 (`lemans/gunyah/build-toolchain.sh`, into `GUNYAH_TOOLCHAIN`, default
-`$(ROOT)/toolchains/gunyah`; `gunyah` runs it when they are missing). With
+`$(ROOT)/toolchains/gunyah`; `gunyah` runs it first; it builds what is missing). With
 `DRTM=y`, `make uki` packs `dlme.img` (Gunyah, the HLOS device tree, kernel
 and initramfs, `lemans/dlme/mkdlme-gunyah.py`) on the ESP. Gunyah measures
 the HLOS kernel, initramfs and command line into PCR 19 before any VM runs,
