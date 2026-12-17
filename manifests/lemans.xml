@@ -23,8 +23,8 @@
   <!-- Gunyah, the DLME (GUNYAH=y): the hypervisor and resource manager with
        the lemans platform, the C runtime and the support scripts (the QCBOR
        patch of lemans/gunyah/build-toolchain.sh) as released. -->
-  <project path="gunyah/hyp"              remote="ea"   name="gunyah-hypervisor.git"       revision="e60aaf7a9f402523fa37d721160f72dcd557c43b" upstream="features/lemans/drtm"/>
-  <project path="gunyah/resource-manager" remote="ea"   name="gunyah-resource-manager.git" revision="29d5535f39d3e56955bfde138ffe7c0ede7d9111" upstream="features/lemans/drtm"/>
+  <project path="gunyah/hyp"              remote="ea"   name="gunyah-hypervisor.git"       revision="0c867eb0566d5dba2591ead846f2552039a3513b" upstream="features/lemans/drtm"/>
+  <project path="gunyah/resource-manager" remote="ea"   name="gunyah-resource-manager.git" revision="c2c808f809e2d2b6cf1fecc1304cc67579afe24d" upstream="features/lemans/drtm"/>
   <project path="gunyah/musl-c-runtime"   remote="quic" name="gunyah-c-runtime.git"        revision="13bb72cb2ece287b20e40711bb6a1fcb2720f571" upstream="develop"/>
   <project path="gunyah/support-scripts"  remote="quic" name="gunyah-support-scripts.git"  revision="992425094d04695836805b4d6c1414a1131a703d" upstream="develop"/>
   <!-- Not built: a checkout of the test definitions for reference. LAVA
