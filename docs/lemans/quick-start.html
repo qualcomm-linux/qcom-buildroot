@@ -378,6 +378,9 @@ make uki             <span class="grn"># efi.bin — kernel UKI + Buildroot root
       measures the kernel, initramfs and command line into PCR&nbsp;19 before it boots Linux.
       The first build downloads and builds Gunyah's LLVM toolchain into
       <code>toolchains/gunyah</code> (about 12&nbsp;GB). <code>GUNYAH=n XEN=y</code> launches Xen instead.
+      On the UART, Gunyah's log ends with <code>DRTM: PCR 19</code> lines and
+      <code>DRTM: TPM locality 2 closed</code> before Linux's banner; the console is then
+      <code>ttyMSM0</code> as without a hypervisor, and <code>reboot</code> works as usual.
       See <code>lemans/gunyah/README.md</code>.
     </p>
 <pre>make gunyah          <span class="cmt"># hypervisor + resource manager → out/gunyah/hypvm.bin</span>

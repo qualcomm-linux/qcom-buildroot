@@ -109,14 +109,22 @@ objects. To check a boot, compare `lemans/output/dlme-pcr.txt` with
 
 Gunyah's resource manager creates the HLOS VM:
 - **Memory:** the HLOS gets all the RAM outside the carve-out, identity
-  mapped, plus the device memory.
+  mapped, plus the device memory. The resource manager keeps the carve-out
+  out of it (`PLATFORM_HLOS_CARVEOUT_BASE` in its `config/platform/lemans.conf`).
 - **Interrupts:** SPIs up to 991 are passed through; the resource manager
   uses 992 and up for virtual IRQs.
 - **SMCs:** Gunyah passes the HLOS's SiP SMCs and FF-A calls through to
   EL3, so Linux reaches OP-TEE with `ARM_FFA_TRANSPORT` as FF-A endpoint 0,
   which the OP-TEE dTPM mediator accepts.
 - **Console:** `ttyMSM0`. Gunyah and the resource manager write to the
-  same GENI UART.
+  same GENI UART; the resource manager stops writing to it before the HLOS
+  starts.
+- **Reset and power-off:** the HLOS's PSCI `SYSTEM_RESET`, `SYSTEM_RESET2`
+  and `SYSTEM_OFF` go to the firmware, so `reboot` and `poweroff` work as
+  without a hypervisor.
+- **Boot seed:** Gunyah seeds its PRNG from the SoC TRNG before its UART is
+  up. A word the TRNG does not deliver in time is taken from the counter,
+  so a disabled TRNG weakens the seed instead of hanging the boot silently.
 - **Idle:** the command line has `cpuidle.off=1`, because Gunyah's lemans
   platform offers no PSCI power-down states.
 
@@ -132,6 +140,14 @@ Gunyah's resource manager creates the HLOS VM:
 - The DRTM SMCs are not forwarded from the HLOS: it cannot relaunch.
 - `DLME_BANKS` is listed both in `lemans.mk` and in Gunyah's
   `hyp/platform/soc_lemans/src/boot.c`. A board with another memory size
-  needs both changed.
+  needs both changed. The carve-out base 0x180000000 is in `lemans.mk`
+  (`DLME_BASE`), Gunyah's and the resource manager's
+  `config/platform/lemans.conf`.
+- The HLOS device tree must stay under 1 MiB, the resource manager's
+  `PLATFORM_HLOS_DT_MAX_SIZE` (the EVK's is about 200 KiB);
+  `mkdlme-gunyah.py` only checks that it fits below the kernel (2 MiB).
+- The HLOS gets no PSCI power-down states, so it boots with
+  `cpuidle.off=1`.
+- Not yet run on hardware.
 - `flash-lava-test` rebuilds the plain UKI, so it does not exercise the
   launch.
