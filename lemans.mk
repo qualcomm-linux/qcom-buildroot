@@ -1395,7 +1395,10 @@ FLASH_LAVA_STATIC_FILES = \
 
 # Job definitions submitted after packaging (override on the command line, e.g.
 # make flash-lava FLASH_LAVA_JOB=path/to/your.yaml).
-ifeq ($(XEN),y)
+ifeq ($(GUNYAH),y)
+# The HLOS logs in on ttyMSM0 and prints the D-RTM PCRs Gunyah extended.
+FLASH_LAVA_JOB       ?= $(CURDIR)/lemans/lava/flash-lava-gunyah.yaml
+else ifeq ($(XEN),y)
 # Xen owns the debug UART and dom0 logs in on hvc0 behind it.
 FLASH_LAVA_JOB       ?= $(CURDIR)/lemans/lava/flash-lava-xen.yaml
 else

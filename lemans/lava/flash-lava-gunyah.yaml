@@ -1,0 +1,73 @@
+# LAVA flash job for the Gunyah boot (flash-lava with GUNYAH=y, the default
+# on features/lemans/security/dtpm-drtm-gunyah)
+#
+# Same flash as flash-lava.yaml (tarball from `make flash-lava`, LUNs 0-5,
+# rootfs stripped; efi.bin carries dlme.img with Gunyah, the HLOS kernel and
+# its initramfs, so no rootfs is needed on the board). Gunyah, its resource
+# manager and the HLOS share the debug UART; the HLOS console is ttyMSM0 and
+# the Buildroot initramfs logs in as root without a password.
+#
+# The Gunyah log before the HLOS (on the console) carries the DRTM lines:
+# the three PCR 19 events and "DRTM: TPM locality 2 closed". The last action
+# prints the D-RTM PCRs; compare them with lemans/output/dlme-pcr.txt of the
+# build.
+#
+# <ARTIFACT_URL> and <ARTIFACT_TOKEN> are filled in by lemans/lava/submit.sh.
+
+device_type: lemans-evk
+job_name: lemans-flash-lava-gunyah
+priority: medium
+# personal: submit.sh puts the artifact token inline in the deploy URL headers.
+visibility: personal
+timeouts:
+  job:
+    minutes: 50
+  connection:
+    minutes: 5
+actions:
+- deploy:
+    to: qdl
+    qcomflash:
+      url: <ARTIFACT_URL>
+      headers:
+        Authorization: <ARTIFACT_TOKEN>
+    timeout:
+      minutes: 25
+- boot:
+    method: qdl
+    firehose_program: prog_firehose_ddr.elf
+    rawprogram: rawprogram0-only-kernel.xml rawprogram1.xml rawprogram2.xml rawprogram3.xml rawprogram4-qupfw.xml rawprogram5.xml
+    patch: patch0.xml
+    storage: ufs
+    debug: true
+    ramdump: true
+    ramdump_timeout: 1800
+    timeout:
+      minutes: 15
+- boot:
+    method: minimal
+    auto_login:
+      login_prompt: 'buildroot login:'
+      username: root
+      login_commands:
+      - dmesg -n 1
+    prompts:
+    - '\n# '
+    timeout:
+      minutes: 15
+- test:
+    timeout:
+      minutes: 5
+    interactive:
+    - name: gunyah-boot
+      prompts:
+      - '\n# '
+      script:
+      - name: drtm-log
+        command: dmesg | grep -i -E 'gunyah|arm_ffa|optee' | head -n 20; echo "GB""OOT0" done
+        successes:
+        - message: GBOOT0 done
+      - name: drtm-pcrs
+        command: uname -r; tpm2_pcrread sha256:17,18,19 sha384:17,18,19; echo "GB""OOT1" done
+        successes:
+        - message: GBOOT1 done
