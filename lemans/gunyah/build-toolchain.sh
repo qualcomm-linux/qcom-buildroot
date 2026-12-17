@@ -21,6 +21,7 @@ SUPPORT=$(realpath "$2")
 CROSS_COMPILE=${CROSS_COMPILE:-aarch64-linux-gnu-}
 LLVM_VERSION=${LLVM_VERSION:-22.1.0}
 MUSL_VERSION=v1.1.24
+MUSL_COMMIT=ea9525c8bcf6170df59364c4bcd616de1acf8703
 QCBOR_VERSION=v1.2
 DTC_VERSION=v1.6.1
 JOBS=$(nproc)
@@ -54,7 +55,14 @@ MUSL_CFLAGS="-march=armv8.5-a+rng -fPIC"
 MUSL=$LLVM/aarch64-linux-gnu/libc
 if [ "$(cat "$MUSL/.cflags" 2>/dev/null)" != "$MUSL_CFLAGS" ]; then
 	echo "build-toolchain.sh: musl $MUSL_VERSION"
-	clone musl $MUSL_VERSION https://git.musl-libc.org/git/musl
+	# git.musl-libc.org drops connections at times: fall back to a mirror,
+	# and check that either gives the release commit
+	clone musl $MUSL_VERSION https://git.musl-libc.org/git/musl ||
+		GIT_TERMINAL_PROMPT=0 clone musl $MUSL_VERSION https://github.com/kraj/musl.git
+	if [ "$(git -C "$SRC/musl" rev-parse HEAD)" != $MUSL_COMMIT ]; then
+		echo "build-toolchain.sh: musl $MUSL_VERSION is not $MUSL_COMMIT" >&2
+		exit 1
+	fi
 	rm -rf "$SRC/musl/build" "$MUSL"
 	mkdir "$SRC/musl/build"
 	(cd "$SRC/musl/build" &&
