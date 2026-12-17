@@ -1048,8 +1048,8 @@ DLME_BANKS       = 0x80000000:0x3ee00000,0xc0000000:0xfd00000,0xd0000000:0x19000
 GUNYAH_DLME_DT_OFF = 0x4000000
 # The HLOS command line under Gunyah, which shares the debug UART with it.
 # cpuidle.off=1: Gunyah's lemans platform has no PSCI CPU_SUSPEND power-down
-# states to offer.
-GUNYAH_HLOS_CMDLINE ?= console=ttyMSM0,115200 root=/dev/ram0 rw \
+# states to offer. earlycon: the HLOS log from its first instruction.
+GUNYAH_HLOS_CMDLINE ?= earlycon console=ttyMSM0,115200 root=/dev/ram0 rw \
 	qcom_scm.download_mode=1 arm-smmu.disable_bypass=0 \
 	clk_ignore_unused pd_ignore_unused cpuidle.off=1
 
