@@ -102,7 +102,7 @@ The UART log shows `DRTM: PCR 19 ...` lines with the digests, followed by
 
 `dlme-pcr.py` replays PCRs 17, 18 and 19 in both banks from the same
 objects. To check a boot, compare `lemans/output/dlme-pcr.txt` with
-`tpm2_pcrread sha256:17,18,19 sha384:17,18,19` on the board, which is what
+`tpm2_pcrread sha256:17,18,19+sha384:17,18,19` on the board, which is what
 `lemans/lava/flash-lava-gunyah.yaml` prints.
 
 ## HLOS
@@ -111,8 +111,19 @@ Gunyah's resource manager creates the HLOS VM:
 - **Memory:** the HLOS gets all the RAM outside the carve-out, identity
   mapped, plus the device memory. The resource manager keeps the carve-out
   out of it (`PLATFORM_HLOS_CARVEOUT_BASE` in its `config/platform/lemans.conf`).
+- **Devices:** the HLOS gets the SoC's MMIO, all below 4 GiB (the PCIe
+  windows included), and the holes in the low DDR, identity mapped as
+  Device memory (`hyp/platform/soc_lemans/src/memory_layout.c`). Nothing
+  above 4 GiB is mapped as a device: the resource manager places the
+  HLOS's virtual devices, such as the PV time page at 0x800000000, in the
+  free IPA space there.
 - **Interrupts:** SPIs up to 991 are passed through; the resource manager
-  uses 992 and up for virtual IRQs.
+  uses 992 and up for virtual IRQs. The EVK's device tree uses SPIs up to
+  INTID 990, and no extended SPIs.
+- **SErrors:** the HLOS handles them (`hlos_handles_ras`), since it owns the
+  devices that raise them; Gunyah logs where each one was taken.
+- **Stolen time:** Gunyah offers the HLOS Arm PV time
+  (`arm-pv: using stolen time PV`).
 - **SMCs:** Gunyah passes the HLOS's SiP SMCs and FF-A calls through to
   EL3, so Linux reaches OP-TEE with `ARM_FFA_TRANSPORT` as FF-A endpoint 0,
   which the OP-TEE dTPM mediator accepts.
@@ -127,6 +138,8 @@ Gunyah's resource manager creates the HLOS VM:
   so a disabled TRNG weakens the seed instead of hanging the boot silently.
 - **Idle:** the command line has `cpuidle.off=1`, because Gunyah's lemans
   platform offers no PSCI power-down states.
+- **Early console:** the command line has `earlycon`, so a fault before the
+  console driver probes shows on the UART.
 
 ## Limitations
 
@@ -148,6 +161,57 @@ Gunyah's resource manager creates the HLOS VM:
   `mkdlme-gunyah.py` only checks that it fits below the kernel (2 MiB).
 - The HLOS gets no PSCI power-down states, so it boots with
   `cpuidle.off=1`.
-- Not yet run on hardware.
 - `flash-lava-test` rebuilds the plain UKI, so it does not exercise the
   launch.
+
+## Tested on the EVK
+
+`FLASH_LAVA_CONNECT=0 make flash-lava LOCALVERSION=-gunyah` runs
+`lemans/lava/flash-lava-gunyah.yaml` on a LAVA IQ-9075 EVK: it flashes the
+image, waits for the Buildroot login and reads PCRs 17-19. LAVA job 729459
+(gunyah/hyp `c0bb82f`, gunyah/resource-manager `c2c808f`) passed; its
+UART log, shortened:
+
+```
+DRTM: launching DLME at 0x180000000
+[HYP] CPU 0: MIDR 0x410fd4b2
+[HYP] Hypervisor cold boot, version: gunyah-c0bb82f debug
+[HYP] DRTM: FF-A version 0x10002
+[HYP] DRTM: PCR 19 kernel: 0
+[HYP] DRTM: PCR 19 initrd: 0
+[HYP] DRTM: PCR 19 cmdline: 0
+[HYP] DRTM: TPM locality 2 closed
+[RM]Init completed, disabling UART
+[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x410fd4b2]
+[    0.008352] arm-pv: using stolen time PV
+[HYP] secondary cpu (1) cold boot   ... up to (7)
+[    4.901925] optee: initialized driver
+buildroot login:
+```
+
+All eight cores come up, OP-TEE is reached over FF-A, `/dev/tpm0` and
+`/dev/tpmrm0` are there, and the six PCRs read on the board are those of
+`dlme-pcr.txt`.
+
+The first runs needed four Gunyah fixes:
+
+| Job | Failure | Fix |
+|---|---|---|
+| 729415 | `No spectre-BHB mitigation registered for unknown core`: the cores are Cortex-A78C (MIDR 0x410fd4b2), the DT says `qcom,kryo` | `config/arch/cortex-a78ae.conf` lists the A78, A78AE and A78C; Gunyah logs each core's MIDR first |
+| 729425 | `SError received on CPU 0` then `No vCPUs found for SError inject` as the HLOS started | the HLOS is the SError handler; Gunyah logs where the SError was taken |
+| 729433 | the HLOS panicked on an SError in `stolen_time_cpu_online`: the PV time page was in a range mapped to the HLOS as a device | the HLOS only gets the real device ranges |
+| 729449 | boots to login; `tpm2_pcrread` usage error | the job joins the banks with `+` |
+
+These kernel messages also appear under Gunyah, and are expected:
+- `ARM FF-A: Notification setup failed -95`: OP-TEE offers no FF-A
+  notifications;
+- `optee: api uid mismatch` and `probe with driver optee failed with
+  error -22`: the SMC probe fails, then the FF-A one succeeds (`optee:
+  initialized driver`);
+- `kvm [1]: HYP mode not available`: Linux runs at EL1;
+- `CPUidle PSCI: Failed to create psci-cpuidle device`: `cpuidle.off=1`.
+
+The missing ath11k, Bluetooth and GPU firmware and `regulatory.db` come
+from the rootfs. `qcom-ethqos ... cannot attach to PHY` (the 2500base-x
+validation) is not yet explained: the native boot it was compared with
+never brought eth0 up.

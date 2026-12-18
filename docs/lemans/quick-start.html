@@ -381,13 +381,16 @@ make uki             <span class="grn"># efi.bin — kernel UKI + Buildroot root
       On the UART, Gunyah's log ends with <code>DRTM: PCR 19</code> lines and
       <code>DRTM: TPM locality 2 closed</code> before Linux's banner; the console is then
       <code>ttyMSM0</code> as without a hypervisor, and <code>reboot</code> works as usual.
+      Tested on the EVK in LAVA: the board reaches the Buildroot login and its PCRs 17&ndash;19
+      match <code>dlme-pcr.txt</code>; <code>FLASH_LAVA_CONNECT=0 make flash-lava LOCALVERSION=-gunyah</code>
+      runs the same check.
       See <code>lemans/gunyah/README.md</code>.
     </p>
 <pre>make gunyah          <span class="cmt"># hypervisor + resource manager → out/gunyah/hypvm.bin</span>
 make dlme            <span class="cmt"># dlme.img on efi.bin + the expected PCRs</span>
 cat lemans/output/dlme-pcr.txt
 <span class="cmt"># on the board, after boot: the PCRs must match dlme-pcr.txt</span>
-tpm2_pcrread sha256:17,18,19 sha384:17,18,19</pre>
+tpm2_pcrread sha256:17,18,19+sha384:17,18,19</pre>
 
   <!-- ─────────────────────── FLASHING ─────────────────────── -->
   <div class="highlight primary">

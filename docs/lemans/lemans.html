@@ -1815,6 +1815,19 @@ pd_ignore_unused</pre>
       </p>
     </div>
   </div>
+  <div class="card" style="max-width:980px; width:100%; margin-bottom:14px; border-color:var(--green)">
+    <h3 style="color:var(--green)">Tested on the EVK</h3>
+    <p style="font-size:12px; color:var(--muted); line-height:1.6">
+      LAVA job 729459 (<code>FLASH_LAVA_CONNECT=0 make flash-lava LOCALVERSION=-gunyah</code>,
+      <code>lemans/lava/flash-lava-gunyah.yaml</code>) boots the dynamic launch through Gunyah to the
+      Buildroot login: all eight Cortex-A78C cores up, OP-TEE over FF-A, <code>/dev/tpm0</code>, and
+      PCRs 17, 18 and 19 in both banks equal to <code>dlme-pcr.txt</code>.
+      The first runs needed four Gunyah fixes: Spectre-BHB vectors for the A78C, the HLOS as the
+      SError handler, a log of where an SError is taken, and only the real (below 4&nbsp;GiB) device
+      ranges for the HLOS, which kept Linux's PV stolen-time page out of a device mapping.
+      See <code>lemans/gunyah/README.md</code>.
+    </p>
+  </div>
   <div class="card" style="max-width:980px; width:100%">
     <table style="font-size:12px; width:100%; margin:0">
       <thead>
