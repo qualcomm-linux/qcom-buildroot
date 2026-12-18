@@ -5,7 +5,7 @@
   <remote name="tfa"   fetch="https://review.trustedfirmware.org/TF-A" />
   <remote name="optee" fetch="https://github.com/OP-TEE" />
   <remote name="ea"    fetch="https://github.com/EmbeddedAndroid" />
-  <remote name="quic"  fetch="https://github.com/quic" />
+  <remote name="ldts"  fetch="https://github.com/ldts" />
 
   <!-- Every project is pinned to a commit; upstream names the branch it
        was taken from. Move a pin only with the LAVA proof of the new set. -->
@@ -23,10 +23,10 @@
   <!-- Gunyah, the DLME (GUNYAH=y): the hypervisor and resource manager with
        the lemans platform, the C runtime and the support scripts (the QCBOR
        patch of lemans/gunyah/build-toolchain.sh) as released. -->
-  <project path="gunyah/hyp"              remote="ea"   name="gunyah-hypervisor.git"       revision="c0bb82ffa4e3846f7b86bce474bcb0c8167ffc88" upstream="features/lemans/drtm"/>
-  <project path="gunyah/resource-manager" remote="ea"   name="gunyah-resource-manager.git" revision="c2c808f809e2d2b6cf1fecc1304cc67579afe24d" upstream="features/lemans/drtm"/>
-  <project path="gunyah/musl-c-runtime"   remote="quic" name="gunyah-c-runtime.git"        revision="13bb72cb2ece287b20e40711bb6a1fcb2720f571" upstream="develop"/>
-  <project path="gunyah/support-scripts"  remote="quic" name="gunyah-support-scripts.git"  revision="992425094d04695836805b4d6c1414a1131a703d" upstream="develop"/>
+  <project path="gunyah/hyp"              remote="ldts" name="gunyah-hypervisor.git"       revision="c0bb82ffa4e3846f7b86bce474bcb0c8167ffc88" upstream="features/lemans/drtm"/>
+  <project path="gunyah/resource-manager" remote="ldts" name="gunyah-resource-manager.git" revision="c2c808f809e2d2b6cf1fecc1304cc67579afe24d" upstream="features/lemans/drtm"/>
+  <project path="gunyah/musl-c-runtime"   remote="ldts" name="gunyah-c-runtime.git"        revision="13bb72cb2ece287b20e40711bb6a1fcb2720f571" upstream="develop"/>
+  <project path="gunyah/support-scripts"  remote="ldts" name="gunyah-support-scripts.git"  revision="992425094d04695836805b4d6c1414a1131a703d" upstream="develop"/>
   <!-- Not built: a checkout of the test definitions for reference. LAVA
        fetches LAVA_TEST_REPO at LAVA_TEST_BRANCH at run time, not this pin. -->
   <project path="test-definitions"     remote="ea"    name="test-definitions.git"     revision="b14bf67bdd8231b8a253c8247a98ae78f8f1d2ec" upstream="features/lemans/drtm"/>
