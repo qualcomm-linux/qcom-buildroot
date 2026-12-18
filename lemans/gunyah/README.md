@@ -20,8 +20,8 @@ XBL → U-Boot SPL → TF-A BL31 → OP-TEE → U-Boot proper
 
 | Path (repo manifest) | Tree | Branch |
 |---|---|---|
-| `gunyah/hyp` | gunyah-hypervisor, with the `lemans` platform | `features/lemans/drtm` |
-| `gunyah/resource-manager` | gunyah-resource-manager, with the `lemans` platform | `features/lemans/drtm` |
+| `gunyah/hyp` | gunyah-hypervisor, with the `lemans` platform | `develop` (github.com/ldts) |
+| `gunyah/resource-manager` | gunyah-resource-manager, with the `lemans` platform | `develop` (github.com/ldts) |
 | `gunyah/musl-c-runtime` | gunyah-c-runtime as released | `develop` |
 | `gunyah/support-scripts` | gunyah-support-scripts as released (its QCBOR patch) | `develop` |
 
