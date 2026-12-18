@@ -475,10 +475,6 @@
       <h3 style="font-size:13px;margin-bottom:3px">Runtime Exception Levels</h3>
       <p style="font-size:11px;color:var(--muted)">EL3 / S-EL1 / EL2 at runtime</p>
     </div>
-    <div class="card" onclick="goTo('s-drtm')" style="cursor:pointer;padding:12px 14px">
-      <h3 style="font-size:13px;margin-bottom:3px">DRTM Launch: Gunyah</h3>
-      <p style="font-size:11px;color:var(--muted)">dlme.img · PCR 19 · GUNYAH=y</p>
-    </div>
     <div class="card" onclick="goTo('s-yocto')" style="cursor:pointer;padding:12px 14px">
       <h3 style="font-size:13px;margin-bottom:3px">Yocto Integration</h3>
       <p style="font-size:11px;color:var(--muted)">Optional BSP for firmware blobs</p>
@@ -1775,101 +1771,6 @@ pd_ignore_unused</pre>
         OP-TEE client calls travel up through EL1 → EL3 → Secure EL1.
       </p>
     </div>
-  </div>
-</section>
-
-<!-- ─────────────────────────────────────────────────
-     DRTM LAUNCH — GUNYAH
-───────────────────────────────────────────────── -->
-<section id="s-drtm" data-sec data-sec-title="DRTM Launch: Gunyah">
-  <h2>DRTM Launch <span style="color:var(--accent);font-weight:400;font-size:.6em">Gunyah as the dynamically launched measured environment</span></h2>
-  <p style="font-size:14px; color:var(--muted); margin-bottom:16px; max-width:900px; text-align:center; line-height:1.6">
-    With <code>GUNYAH=y DRTM=y</code> (the defaults on <code>features/lemans/security/dtpm-drtm-gunyah</code>)
-    U-Boot runs <code>drtm launch</code> on <code>dlme.img</code>; BL31 measures it into PCR 17/18 and enters
-    <strong style="color:var(--text)">Gunyah at EL2</strong>, which measures the HLOS into
-    <strong style="color:var(--text)">PCR 19</strong> before any VM runs. <code>XEN=y GUNYAH=n</code> launches Xen instead.
-  </p>
-  <div class="card-grid cols2" style="max-width:980px; width:100%; margin-bottom:14px; grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
-    <div class="card" style="border-color:var(--green)">
-      <h3 style="color:var(--green)">Build</h3>
-      <pre style="font-size:11px; padding:8px 12px"><span class="fn">make</span> gunyah-toolchain
-<span class="fn">make</span> gunyah
-<span class="fn">make</span> uki</pre>
-      <p style="font-size:12px; color:var(--muted); line-height:1.6; margin-top:8px">
-        LLVM, musl, libfdt and QCBOR (once); then <code>hypvm.bin</code>; then
-        <code>dlme.img</code> on <code>efi.bin</code> and <code>dlme-pcr.txt</code>.
-      </p>
-      <p style="font-size:12px; color:var(--muted); line-height:1.6; margin-top:8px">
-        Trees: <code>gunyah/hyp</code>, <code>gunyah/resource-manager</code> (lemans platform,
-        <code>develop</code> on github.com/ldts), <code>gunyah/musl-c-runtime</code>, <code>gunyah/support-scripts</code>.
-      </p>
-    </div>
-    <div class="card" style="border-color:var(--purple)">
-      <h3 style="color:var(--purple)">PCR 19 at locality 2</h3>
-      <p style="font-size:12px; color:var(--muted); line-height:1.6">
-        Gunyah (<code>soc_lemans/src/drtm.c</code>) sends three SHA-256 events to the OP-TEE D-RTM TPM
-        service over FF-A (endpoint <code>0x8100</code>): the <code>Image</code>, the initramfs and the
-        command line, then <code>CLOSE_LOCALITY</code>, and checks that a further event is denied.
-        The HLOS reaches OP-TEE with the FF-A calls Gunyah passes through; compare
-        <code>tpm2_pcrread</code> on the board with <code>dlme-pcr.txt</code>.
-      </p>
-    </div>
-  </div>
-  <div class="card" style="max-width:980px; width:100%; margin-bottom:14px; border-color:var(--green)">
-    <h3 style="color:var(--green)">Tested on the EVK</h3>
-    <p style="font-size:12px; color:var(--muted); line-height:1.6">
-      LAVA job 729459 (<code>FLASH_LAVA_CONNECT=0 make flash-lava LOCALVERSION=-gunyah</code>,
-      <code>lemans/lava/flash-lava-gunyah.yaml</code>) boots the dynamic launch through Gunyah to the
-      Buildroot login: all eight Cortex-A78C cores up, OP-TEE over FF-A, <code>/dev/tpm0</code>, and
-      PCRs 17, 18 and 19 in both banks equal to <code>dlme-pcr.txt</code>.
-      The first runs needed four Gunyah fixes: Spectre-BHB vectors for the A78C, the HLOS as the
-      SError handler, a log of where an SError is taken, and only the real (below 4&nbsp;GiB) device
-      ranges for the HLOS, which kept Linux's PV stolen-time page out of a device mapping.
-      See <code>lemans/gunyah/README.md</code>.
-    </p>
-  </div>
-  <div class="card" style="max-width:980px; width:100%">
-    <table style="font-size:12px; width:100%; margin:0">
-      <thead>
-        <tr style="text-align:left; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.05em">
-          <th style="padding:4px 12px 8px 0">dlme.img offset</th>
-          <th style="padding:4px 12px 8px 0">Address</th>
-          <th style="padding:4px 0 8px 0">Content (fixed by Gunyah's config/platform/lemans.conf)</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td style="padding:4px 12px 4px 0"><code style="color:var(--yellow)">+0x0</code></td>
-          <td style="padding:4px 12px 4px 0"><code>0x180000000</code></td>
-          <td style="padding:4px 0; color:var(--muted)">trampoline: x0 = HLOS DT, branch to Gunyah</td>
-        </tr>
-        <tr>
-          <td style="padding:4px 12px 4px 0"><code style="color:var(--yellow)">+0x200000</code></td>
-          <td style="padding:4px 12px 4px 0"><code>0x180200000</code></td>
-          <td style="padding:4px 0; color:var(--muted)"><code>hypvm.bin</code>: Gunyah + resource manager + C runtime</td>
-        </tr>
-        <tr>
-          <td style="padding:4px 12px 4px 0"><code style="color:var(--yellow)">+0x1000000</code></td>
-          <td style="padding:4px 12px 4px 0"><code>0x181000000</code></td>
-          <td style="padding:4px 0; color:var(--muted)">Gunyah heaps, trace buffer (zeros) — carve-out ends at 0x184000000</td>
-        </tr>
-        <tr>
-          <td style="padding:4px 12px 4px 0"><code style="color:var(--yellow)">+0x4000000</code></td>
-          <td style="padding:4px 12px 4px 0"><code>0x184000000</code></td>
-          <td style="padding:4px 0; color:var(--muted)">HLOS device tree: banks less carve-out, bootargs, initrd, <code>gunyah,hlos-kernel-size</code></td>
-        </tr>
-        <tr>
-          <td style="padding:4px 12px 4px 0"><code style="color:var(--yellow)">+0x4200000</code></td>
-          <td style="padding:4px 12px 4px 0"><code>0x184200000</code></td>
-          <td style="padding:4px 0; color:var(--muted)">HLOS <code>Image</code>, run in place</td>
-        </tr>
-        <tr>
-          <td style="padding:4px 12px 4px 0"><code style="color:var(--yellow)">2 MiB above image_size</code></td>
-          <td style="padding:4px 12px 4px 0">—</td>
-          <td style="padding:4px 0; color:var(--muted)">Buildroot initramfs (whole file &lt; 256 MiB)</td>
-        </tr>
-      </tbody>
-    </table>
   </div>
 </section>
 
