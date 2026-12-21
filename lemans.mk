@@ -12,6 +12,7 @@
 #                              (uefi partition image; a FIT despite the .elf name)
 #
 # Boot sequence: XBL → U-Boot SPL → TF-A BL31 → OP-TEE OS → U-Boot proper → Linux
+# OP-TEE is the FF-A S-EL1 SPMC under the TF-A SPMD.
 # U-Boot SPL replaces TF-A BL2 as the first open-source stage.
 # TF-A BL31 (Secure Monitor) remains resident at EL3 after boot.
 # Signing uses qtestsign (open-source, local — no QTI CASS access required).
@@ -221,6 +222,10 @@ include qcom/test.mk
 # (adsp/cdsp/gpdsp) stay stuck in deferred probe.
 CFG_IN_TREE_EARLY_TAS += qcom_pas/cff7d191-7ca0-4784-af13-48223b9a4fbe
 
+# OP-TEE is the FF-A S-EL1 SPMC (TF-A SPD=spmd, the SPMC manifest built into
+# BL31): Linux reaches it over FF-A.
+OPTEE_OS_COMMON_EXTRA_FLAGS += CFG_CORE_SEL1_SPMC=y
+
 # Buildroot rejects PATH entries containing spaces (Windows paths from WSL).
 # Export a sanitized PATH for all sub-makes that invoke buildroot.
 export PATH := $(shell echo "$$PATH" | tr ':' '\n' | grep -v ' ' | tr '\n' ':' | sed 's/:$$//')
@@ -347,7 +352,7 @@ help:
 	@echo "  U_BOOT_DEVICE_TREE    U-Boot device tree          (default: qcom/lemans-evk)"
 	@echo "  LINUX_CMDLINE         Kernel command line in UKI   (default: console=ttyMSM0 …)"
 	@echo "  SWIV_SCRIPT           Path to swiv_build_utility.py"
-	@echo "  TF_A_FLAGS            Extra flags for TF-A make   (default: PLAT=lemans_evk SPD=opteed)"
+	@echo "  TF_A_FLAGS            Extra flags for TF-A make   (default: PLAT=lemans_evk SPD=spmd SPMD_SPM_AT_SEL2=0)"
 	@echo "  QTESTSIGN_PATH        Path to qtestsign checkout (default: \$$(ROOT)/qtestsign)"
 	@echo "  UFS_PROVISION_XML     UFS provision layout        (default: provision_1_2.xml)"
 
@@ -455,7 +460,9 @@ u-boot-proper-clean:
 #   arm-trusted-firmware/build/lemans_evk/release/bl31/bl31.elf
 ################################################################################
 TF_A_EXPORTS = CROSS_COMPILE="$(AARCH64_CROSS_COMPILE)"
-TF_A_FLAGS  ?= PLAT=lemans_evk SPD=opteed
+# The SPMD with OP-TEE as the S-EL1 SPMC (SPMD_SPM_AT_SEL2=0): no SPMC at
+# S-EL2, so EL2 is free for a hypervisor.
+TF_A_FLAGS  ?= PLAT=lemans_evk SPD=spmd SPMD_SPM_AT_SEL2=0
 
 BL31_BIN = $(TF_A_PATH)/build/lemans_evk/release/bl31/bl31.elf
 # Flat BL31 image (objcopy output) embedded into the uefi FIT as the ATF firmware.
@@ -699,6 +706,7 @@ linux-defconfig:
 		-e DMABUF_HEAPS \
 		-e DMABUF_HEAPS_SYSTEM \
 		-e DMABUF_HEAPS_CMA \
+		-e ARM_FFA_TRANSPORT \
 		-d MODULES
 	$(LINUX_EXPORTS) $(MAKE) -C $(LINUX_PATH) olddefconfig
 
