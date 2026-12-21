@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <include name="manifests/common.xml" />
+  <remote name="qcl"   fetch="https://github.com/qualcomm-linux" />
+  <remote name="ea"    fetch="https://github.com/EmbeddedAndroid" />
+  <remote name="optee" fetch="https://github.com/OP-TEE" />
+
+  <project path="build" remote="qcl" name="qcom-buildroot.git" revision="main">
+    <linkfile src="monaco.mk" dest="build/Makefile" />
+  </project>
+
+  <remove-project                      name="linaro-swg/linux.git" />
+  <remove-project                      name="OP-TEE/optee_os.git" />
+  <extend-project                      name="OP-TEE/optee_client.git" revision="f1d22aa36df5d37726b389773d37bfe4ceff7c8a" />
+  <extend-project                      name="OP-TEE/optee_test.git"   revision="d0c44abc48147f481c9230cf1a0c93f58955147d" />
+
+  <project path="linux"                remote="github" name="torvalds/linux.git"       revision="292ac9b693fa0ccb541abb54c60a8507507ce364" upstream="master" clone-depth="1" sync-tags="false"/>
+  <project path="optee_os"             remote="optee"  name="optee_os.git"             revision="1a4e65721e2235eb195881d5f71403435cdbf085" upstream="master"/>
+  <!-- TF-A stays on qcom/monaco until the Monaco SAIL reset notify lands
+       upstream; it also has the GPU SMMU fixes that monza lacks. U-Boot stays
+       on monza until the VENTUNO Q U-Boot series lands. -->
+  <project path="arm-trusted-firmware" remote="ea"     name="arm-trusted-firmware.git" revision="73d0095d74895da53d11e188b346cf5f01be1e25" upstream="qcom/monaco" clone-depth="1" sync-tags="false"/>
+  <project path="u-boot"               remote="ea"     name="u-boot.git"               revision="952c17fd38a893d37bfb883dabbb14847c4c4ba0" upstream="monza" clone-depth="1" sync-tags="false"/>
+  <!-- A second U-Boot tree for TZ_IMAGE=u-boot-spl: U-Boot builds in its
+       source tree, which then refuses a second build with O=. -->
+  <project path="u-boot-spl"           remote="ea"     name="u-boot.git"               revision="952c17fd38a893d37bfb883dabbb14847c4c4ba0" upstream="monza" clone-depth="1" sync-tags="false"/>
+</manifest>
