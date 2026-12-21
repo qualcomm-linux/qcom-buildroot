@@ -18,6 +18,13 @@
   <project path="arm-trusted-firmware" remote="ldts"  name="arm-trusted-firmware.git" revision="063d0b922c0cc983f4729e0c83ad073e07cf7994" upstream="features/lemans/hyp/gunyah"/>
   <project path="u-boot"               remote="qcl"   name="u-boot.git"             revision="3902cb4183e03ce6349b7c465123735ba6df34d9" upstream="qcom-next"/>
   <project path="optee_os"             remote="optee" name="optee_os.git"           revision="9bcaec96ede2c8278137939d0dbad3dca887a502" upstream="master"/>
+  <!-- Gunyah: the hypervisor and resource manager with the lemans platform,
+       and the C runtime and support scripts (the QCBOR patch of
+       lemans/gunyah/build-toolchain.sh) as released -->
+  <project path="gunyah/hyp"              remote="ldts" name="gunyah-hypervisor.git"       revision="ebd09b35a28b7a5a8752d99d7de601051f2cbbf9" upstream="to-up/platform/lemans"/>
+  <project path="gunyah/resource-manager" remote="ldts" name="gunyah-resource-manager.git" revision="c29eedd22b0dc868d84a8e290039ca366da70188" upstream="to-up/platform/lemans"/>
+  <project path="gunyah/musl-c-runtime"   remote="ldts" name="gunyah-c-runtime.git"        revision="13bb72cb2ece287b20e40711bb6a1fcb2720f571" upstream="develop"/>
+  <project path="gunyah/support-scripts"  remote="ldts" name="gunyah-support-scripts.git"  revision="992425094d04695836805b4d6c1414a1131a703d" upstream="develop"/>
   <extend-project                      name="OP-TEE/optee_client.git"                  revision="9f4414f62dfc5692fd39f760515ce2d344d07b6d" />
   <extend-project                      name="OP-TEE/optee_test.git"                    revision="953c16912391d000e413468cb8a631d5d7ff627f" />
 </manifest>

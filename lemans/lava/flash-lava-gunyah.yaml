@@ -1,0 +1,75 @@
+# LAVA flash job for the Gunyah boot (flash-lava, FLASH_LAVA_JOB's default)
+#
+# Same flash as flash-lava.yaml (tarball from `make flash-lava`, LUNs 0-5,
+# rootfs stripped; efi.bin carries gunyah.img with Gunyah, the HLOS kernel and
+# its initramfs, so no rootfs is needed on the board). U-Boot runs boot.scr
+# from the ESP, which boots gunyah.img. Gunyah, its resource manager and the
+# HLOS share the debug UART; the HLOS console is ttyMSM0 and the Buildroot
+# initramfs logs in as root without a password.
+#
+# The test checks that the HLOS runs under Gunyah, at EL1 (no KVM: EL2 is
+# Gunyah's) with Gunyah's PV stolen time, and that it reaches OP-TEE over FF-A.
+#
+# <ARTIFACT_URL> and <ARTIFACT_TOKEN> are filled in by lemans/lava/submit.sh.
+
+device_type: lemans-evk
+job_name: lemans-flash-lava-gunyah
+priority: medium
+# personal: submit.sh puts the artifact token inline in the deploy URL headers.
+visibility: personal
+timeouts:
+  job:
+    minutes: 50
+  connection:
+    minutes: 5
+actions:
+- deploy:
+    to: qdl
+    qcomflash:
+      url: <ARTIFACT_URL>
+      headers:
+        Authorization: <ARTIFACT_TOKEN>
+    timeout:
+      minutes: 25
+- boot:
+    method: qdl
+    firehose_program: prog_firehose_ddr.elf
+    rawprogram: rawprogram0-only-kernel.xml rawprogram1.xml rawprogram2.xml rawprogram3.xml rawprogram4-qupfw.xml rawprogram5.xml
+    patch: patch0.xml
+    storage: ufs
+    debug: true
+    ramdump: true
+    ramdump_timeout: 1800
+    timeout:
+      minutes: 15
+- boot:
+    method: minimal
+    auto_login:
+      login_prompt: 'buildroot login:'
+      username: root
+      login_commands:
+      - dmesg -n 1
+    prompts:
+    - '\n# '
+    timeout:
+      minutes: 15
+- test:
+    timeout:
+      minutes: 5
+    interactive:
+    - name: gunyah-boot
+      prompts:
+      - '\n# '
+      script:
+      - name: gunyah-log
+        command: uname -r; dmesg | grep -i -E 'gunyah|arm-pv|arm_ffa|ffa|optee|kvm' | head -n 30; echo "GB""OOT0" done
+        successes:
+        - message: GBOOT0 done
+      - name: hlos-at-el1
+        command: "dmesg | grep -q 'kvm \\[1\\]: HYP mode not available' && dmesg | grep -q 'arm-pv: using stolen time PV' && echo GB''OOT2 done"
+        successes:
+        - message: GBOOT2 done
+      - name: optee-ffa
+        command: "dmesg | grep -q 'optee: initialized driver' && ls /dev/tee0 && echo GB''OOT1 done"
+        successes:
+        - message: GBOOT1 done

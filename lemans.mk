@@ -4,15 +4,18 @@
 # Produces two independent boot artifacts:
 #
 #   EFI path:
-#     lemans/output/efi.bin    Distro FAT image updated with the new uki.efi (UKI)
+#     lemans/output/efi.bin    ESP FAT image: boot.scr and gunyah.img (Gunyah,
+#                              the HLOS kernel, DT and initramfs), and the UKI
 #
 #   Boot-image path:
 #     lemans/output/tz.mbn     qtestsign-signed U-Boot SPL (tz partition image)
 #     lemans/output/uefi.elf   SPL_ATF boot FIT: BL31 + OP-TEE + U-Boot proper
 #                              (uefi partition image; a FIT despite the .elf name)
 #
-# Boot sequence: XBL → U-Boot SPL → TF-A BL31 → OP-TEE OS → U-Boot proper → Linux
-# OP-TEE is the FF-A S-EL1 SPMC under the TF-A SPMD.
+# Boot sequence: XBL → U-Boot SPL → TF-A BL31 → OP-TEE OS → U-Boot proper →
+# Gunyah (hypervisor + resource manager) → Linux (the HLOS)
+# OP-TEE is the FF-A S-EL1 SPMC under the TF-A SPMD; Gunyah passes the HLOS's
+# FF-A and SiP calls through to EL3. See lemans/gunyah/README.md.
 # U-Boot SPL replaces TF-A BL2 as the first open-source stage.
 # TF-A BL31 (Secure Monitor) remains resident at EL3 after boot.
 # Signing uses qtestsign (open-source, local — no QTI CASS access required).
@@ -22,7 +25,9 @@
 #   all            Build OP-TEE OS, TF-A BL31, U-Boot (SPL + proper), Linux, Buildroot, and efi.bin
 #   clean          Clean all components
 #
-#   uki            (Re)build the UKI and inject it into lemans/output/efi.bin
+#   uki            (Re)build the UKI and efi.bin, with Gunyah's boot.scr and gunyah.img
+#   gunyah         Build Gunyah's hypvm.bin (hypervisor, resource manager, C runtime)
+#   gunyah-img     Pack gunyah.img and copy it, with boot.scr, to efi.bin (run by uki)
 #   bootimage      Build and sign lemans/output/tz.mbn + uefi.elf
 #
 #   optee-os       Build OP-TEE OS
@@ -243,7 +248,8 @@ clean: optee-os-clean tfa-clean u-boot-clean u-boot-proper-clean linux-clean bui
 help:
 	@echo "Qualcomm SA8775P Lemans EVK (QCS9075) build system"
 	@echo ""
-	@echo "Boot flow: XBL → U-Boot SPL (tz.mbn) → BL31 → OP-TEE → U-Boot proper → Linux"
+	@echo "Boot flow: XBL → U-Boot SPL (tz.mbn) → BL31 → OP-TEE (FF-A SPMC) → U-Boot proper"
+	@echo "           → Gunyah (hypervisor + resource manager) → Linux"
 	@echo ""
 	@echo "════════════════════════════════════════════════════════════════════════"
 	@echo " MAIN TARGETS"
@@ -253,7 +259,8 @@ help:
 	@echo "  bootimage      Build the boot chain → lemans/output/"
 	@echo "                   tz.mbn    signed U-Boot SPL          (tz partition)"
 	@echo "                   uefi.elf  SPL_ATF FIT: BL31+OP-TEE+U-Boot (uefi part.)"
-	@echo "  uki            Build kernel UKI + rootfs → lemans/output/efi.bin (LUN 0)"
+	@echo "  uki            Build kernel UKI + rootfs → lemans/output/efi.bin (LUN 0),"
+	@echo "                 with boot.scr and gunyah.img (Gunyah + HLOS) that U-Boot boots"
 	@echo "  flash-bootimage  Flash the boot chain via QDL (LUNs 1-5; needs bootimage)"
 	@echo "  flash-uki      Flash efi.bin via QDL (LUN 0; needs uki)"
 	@echo "  flash-lava     Package a combined boot-chain + kernel tarball for LAVA"
@@ -283,6 +290,9 @@ help:
 	@echo "  spl            SWIV-annotate + qtestsign the SPL → tz.mbn"
 	@echo "  uefi           Assemble the SPL_ATF boot FIT → uefi.elf"
 	@echo "  linux          Build kernel Image + DTBs"
+	@echo "  gunyah         Build Gunyah (hypervisor, resource manager, C runtime) → hypvm.bin"
+	@echo "  gunyah-toolchain  Build the Gunyah LLVM/musl toolchain (run by gunyah)"
+	@echo "  gunyah-img     Pack gunyah.img + boot.scr into efi.bin (run by uki)"
 	@echo "  buildroot      Build the root filesystem"
 	@echo "  clean          Clean all components"
 	@echo ""
@@ -342,7 +352,7 @@ help:
 	@echo " CLEAN TARGETS"
 	@echo "════════════════════════════════════════════════════════════════════════"
 	@echo "  optee-os-clean, tfa-clean, u-boot-clean, u-boot-proper-clean, spl-clean, uefi-clean,"
-	@echo "  linux-clean, buildroot-clean, uki-clean, bootimage-clean, yocto-clean,"
+	@echo "  linux-clean, buildroot-clean, uki-clean, bootimage-clean, yocto-clean, gunyah-clean,"
 	@echo "  linux-firmware-clean"
 	@echo ""
 	@echo "════════════════════════════════════════════════════════════════════════"
@@ -351,6 +361,8 @@ help:
 	@echo "  LINUX_DEFCONFIG       Kernel defconfig            (default: defconfig)"
 	@echo "  U_BOOT_DEVICE_TREE    U-Boot device tree          (default: qcom/lemans-evk)"
 	@echo "  LINUX_CMDLINE         Kernel command line in UKI   (default: console=ttyMSM0 …)"
+	@echo "  GUNYAH_HLOS_CMDLINE   Kernel command line under Gunyah (default: earlycon console=ttyMSM0 …)"
+	@echo "  GUNYAH_QUALITY        Gunyah build quality        (default: debug)"
 	@echo "  SWIV_SCRIPT           Path to swiv_build_utility.py"
 	@echo "  TF_A_FLAGS            Extra flags for TF-A make   (default: PLAT=lemans_evk SPD=spmd SPMD_SPM_AT_SEL2=0)"
 	@echo "  QTESTSIGN_PATH        Path to qtestsign checkout (default: \$$(ROOT)/qtestsign)"
@@ -730,8 +742,10 @@ linux-clean:
 #
 # Bundles the kernel, DTB, initramfs, and command line into a single EFI
 # binary using ukify, then builds a fresh FAT32 image containing:
-#   EFI/BOOT/bootaa64.efi   UEFI fallback boot entry (from lemans/input/)
-#   EFI/Linux/uki.efi       Unified Kernel Image
+#   EFI/Linux/uki.efi       Unified Kernel Image (the native boot, by hand)
+#   boot.scr, gunyah.img    the Gunyah boot (see gunyah-img)
+# There is no EFI/BOOT/bootaa64.efi: U-Boot's bootflow scan would boot it
+# (the EFI bootmeth comes before the script one) instead of Gunyah.
 #
 # Host dependencies:
 #   apt install systemd-ukify mtools dosfstools
@@ -774,13 +788,109 @@ uki: linux buildroot linux-firmware
 	truncate -s $(EFI_BIN_SIZE) $(CURDIR)/lemans/output/efi.bin
 	mkfs.fat -F 32 -S 4096 $(CURDIR)/lemans/output/efi.bin
 	mmd -i $(CURDIR)/lemans/output/efi.bin ::/EFI
-	mmd -i $(CURDIR)/lemans/output/efi.bin ::/EFI/BOOT
 	mmd -i $(CURDIR)/lemans/output/efi.bin ::/EFI/Linux
-	mcopy -i $(CURDIR)/lemans/output/efi.bin $(BOOTAA64_EFI) ::/EFI/BOOT/bootaa64.efi
 	mcopy -i $(CURDIR)/lemans/output/efi.bin $(LINUX_PATH)/uki.efi ::/EFI/Linux/uki.efi
+	$(MAKE) gunyah-img
 
 uki-clean:
 	rm -f $(LINUX_PATH)/uki.efi $(CURDIR)/lemans/output/efi.bin
+
+################################################################################
+# Gunyah — the hypervisor, resource manager and C runtime, and gunyah.img
+#
+#   gunyah-toolchain  builds GUNYAH_TOOLCHAIN with lemans/gunyah/build-toolchain.sh
+#                     (run by gunyah; it builds what is missing): the LLVM release
+#                     with a musl libc, the libfdt/QCBOR sysroot and the Python
+#                     tools of Gunyah's configure.py
+#   gunyah            builds the hypervisor (GUNYAH_PATH, platform lemans), the
+#                     resource manager (GUNYAH_RM_PATH) and the C runtime
+#                     (GUNYAH_CRT_PATH) out of tree in $(ROOT)/out/gunyah and
+#                     packages them into hypvm.bin, linked at PLATFORM_LMA_BASE
+#                     (GUNYAH_BASE + 0x200000)
+#   gunyah-img        packs lemans/output/gunyah.img with lemans/gunyah/mkgunyah.py:
+#                     an arm64 Image header (lemans/gunyah/head.S), hypvm.bin,
+#                     the HLOS device tree (the EVK memory banks less Gunyah's
+#                     carve-out, GUNYAH_HLOS_CMDLINE and the initramfs), the
+#                     HLOS kernel Image and the Buildroot initramfs, and copies
+#                     it with boot.scr (lemans/gunyah/boot.cmd) to efi.bin
+#
+# U-Boot's bootflow scan runs boot.scr from the ESP, which loads gunyah.img to
+# GUNYAH_BASE and starts it with booti. Gunyah's lemans platform
+# (config/platform/lemans.conf) fixes this layout; keep the two in step.
+################################################################################
+GUNYAH_PATH         ?= $(ROOT)/gunyah/hyp
+GUNYAH_RM_PATH      ?= $(ROOT)/gunyah/resource-manager
+GUNYAH_CRT_PATH     ?= $(ROOT)/gunyah/musl-c-runtime
+GUNYAH_SUPPORT_PATH ?= $(ROOT)/gunyah/support-scripts
+GUNYAH_TOOLCHAIN    ?= $(ROOT)/toolchains/gunyah
+GUNYAH_LLVM         ?= $(GUNYAH_TOOLCHAIN)/llvm
+GUNYAH_SYSROOT      ?= $(GUNYAH_TOOLCHAIN)/sysroot
+GUNYAH_VENV         ?= $(GUNYAH_TOOLCHAIN)/venv
+GUNYAH_QUALITY      ?= debug
+GUNYAH_FEATURESET    = gunyah-baseline
+GUNYAH_BUILD         = $(ROOT)/out/gunyah
+GUNYAH_HYPVM         = $(GUNYAH_BUILD)/hypvm.bin
+GUNYAH_IMG           = $(CURDIR)/lemans/output/gunyah.img
+GUNYAH_EXPORTS       = LLVM=$(GUNYAH_LLVM) LOCAL_SYSROOT=$(GUNYAH_SYSROOT) \
+	PATH=$(GUNYAH_VENV)/bin:$$PATH
+GUNYAH_CONFIGURE     = platform=lemans featureset=$(GUNYAH_FEATURESET) \
+	quality=$(GUNYAH_QUALITY)
+# The carve-out base (Gunyah's and the resource manager's lemans.conf)
+GUNYAH_BASE          = 0x180000000
+# The EVK's DDR banks (16 GiB parts), as Gunyah's
+# hyp/platform/soc_lemans/src/boot.c lists them: the HLOS device tree gets
+# them less the carve-out, so another memory size needs both changed.
+GUNYAH_BANKS         = 0x80000000:0x3ee00000,0xc0000000:0xfd00000,0xd0000000:0x1900000,0xd3500000:0x2cb00000,0x100000000:0x2fe800000,0x900000000:0x180000000,0xa80000000:0x152d00000,0xd00000000:0x254100000
+# The HLOS command line under Gunyah, which shares the debug UART with it.
+# cpuidle.off=1: Gunyah's lemans platform has no PSCI CPU_SUSPEND power-down
+# states to offer. earlycon: the HLOS log from its first instruction.
+GUNYAH_HLOS_CMDLINE ?= earlycon console=ttyMSM0,115200 root=/dev/ram0 rw \
+	qcom_scm.download_mode=1 arm-smmu.disable_bypass=0 \
+	clk_ignore_unused pd_ignore_unused cpuidle.off=1
+
+.PHONY: gunyah gunyah-toolchain gunyah-img gunyah-clean
+
+gunyah-toolchain:
+	CROSS_COMPILE=$(AARCH64_CROSS_COMPILE) $(CURDIR)/lemans/gunyah/build-toolchain.sh \
+		$(GUNYAH_TOOLCHAIN) $(GUNYAH_SUPPORT_PATH)
+
+gunyah: gunyah-toolchain
+	@test -f $(GUNYAH_PATH)/configure.py || { echo "GUNYAH_PATH=$(GUNYAH_PATH) is not a Gunyah tree"; exit 1; }
+	mkdir -p $(GUNYAH_BUILD)/hyp $(GUNYAH_BUILD)/rm $(GUNYAH_BUILD)/crt
+	cd $(GUNYAH_BUILD)/hyp && $(GUNYAH_EXPORTS) $(GUNYAH_PATH)/configure.py $(GUNYAH_CONFIGURE) && \
+		$(GUNYAH_EXPORTS) ninja
+	cd $(GUNYAH_BUILD)/rm && $(GUNYAH_EXPORTS) $(GUNYAH_RM_PATH)/configure.py $(GUNYAH_CONFIGURE) && \
+		$(GUNYAH_EXPORTS) ninja
+	cd $(GUNYAH_BUILD)/crt && $(GUNYAH_EXPORTS) $(GUNYAH_CRT_PATH)/configure.py $(GUNYAH_CONFIGURE) && \
+		$(GUNYAH_EXPORTS) ninja
+	$(GUNYAH_LLVM)/bin/llvm-strip -d -o $(GUNYAH_BUILD)/hyp.strip.elf \
+		$(GUNYAH_BUILD)/hyp/$(GUNYAH_QUALITY)/lemans/$(GUNYAH_FEATURESET)/hyp.elf
+	$(GUNYAH_LLVM)/bin/llvm-strip -d -o $(GUNYAH_BUILD)/resource-manager.strip.elf \
+		$(GUNYAH_BUILD)/rm/lemans/$(GUNYAH_QUALITY)/resource-manager
+	$(GUNYAH_LLVM)/bin/llvm-strip -d -o $(GUNYAH_BUILD)/runtime.strip.elf \
+		$(GUNYAH_BUILD)/crt/$(GUNYAH_QUALITY)/runtime
+	$(GUNYAH_EXPORTS) python3 $(GUNYAH_PATH)/tools/elf/package_apps.py \
+		-a $(GUNYAH_BUILD)/resource-manager.strip.elf \
+		-r $(GUNYAH_BUILD)/runtime.strip.elf \
+		$(GUNYAH_BUILD)/hyp.strip.elf -o $(GUNYAH_BUILD)/hypvm.elf
+	$(GUNYAH_EXPORTS) python3 $(GUNYAH_PATH)/tools/elf/elf_to_bin.py \
+		-b $$(($(GUNYAH_BASE) + 0x200000)) -o $(GUNYAH_HYPVM) $(GUNYAH_BUILD)/hypvm.elf
+
+gunyah-img: gunyah
+	@test -f $(CURDIR)/lemans/output/efi.bin || { echo "gunyah-img: no efi.bin, run 'make uki'"; exit 1; }
+	$(AARCH64_CROSS_COMPILE)gcc -nostdlib -ffreestanding -Wl,-Ttext=0 \
+		-Wl,--build-id=none -o $(GUNYAH_BUILD)/head.elf $(CURDIR)/lemans/gunyah/head.S
+	$(AARCH64_CROSS_COMPILE)objcopy -O binary $(GUNYAH_BUILD)/head.elf $(GUNYAH_BUILD)/head.bin
+	python3 $(CURDIR)/lemans/gunyah/mkgunyah.py $(GUNYAH_IMG) $(GUNYAH_BUILD)/head.bin \
+		$(LINUX_DTB) $(GUNYAH_HYPVM) $(LINUX_PATH)/arch/arm64/boot/Image $(BR_INITRAMFS) \
+		$(GUNYAH_BASE) '$(strip $(GUNYAH_HLOS_CMDLINE))' $(GUNYAH_BANKS)
+	sed 's/@GUNYAH_BASE@/$(GUNYAH_BASE)/' $(CURDIR)/lemans/gunyah/boot.cmd > $(GUNYAH_BUILD)/boot.cmd
+	$(MKIMAGE) -A arm64 -T script -C none -n gunyah -d $(GUNYAH_BUILD)/boot.cmd $(GUNYAH_BUILD)/boot.scr
+	mcopy -o -i $(CURDIR)/lemans/output/efi.bin $(GUNYAH_IMG) ::/gunyah.img
+	mcopy -o -i $(CURDIR)/lemans/output/efi.bin $(GUNYAH_BUILD)/boot.scr ::/boot.scr
+
+gunyah-clean:
+	rm -rf $(GUNYAH_BUILD) $(GUNYAH_IMG)
 
 ################################################################################
 # efi-kernel-only — Build an efi.bin that boots the full Yocto rootfs
@@ -1088,7 +1198,7 @@ FLASH_LAVA_STATIC_FILES = \
 
 # Job definitions submitted after packaging (override on the command line, e.g.
 # make flash-lava FLASH_LAVA_JOB=path/to/your.yaml).
-FLASH_LAVA_JOB       ?= $(CURDIR)/lemans/lava/flash-lava.yaml
+FLASH_LAVA_JOB       ?= $(CURDIR)/lemans/lava/flash-lava-gunyah.yaml
 FLASH_LAVA_YOCTO_JOB ?= $(CURDIR)/lemans/lava/flash-lava-yocto.yaml
 
 # flash-lava packages the tarball, then hands it to lemans/lava/submit.sh, which
