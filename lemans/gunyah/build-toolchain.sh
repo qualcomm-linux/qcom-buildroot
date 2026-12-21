@@ -114,9 +114,14 @@ fi
 if [ ! -f "$SYSROOT/lib/libfdt.a" ]; then
 	echo "build-toolchain.sh: libfdt $DTC_VERSION"
 	clone dtc $DTC_VERSION https://github.com/dgibson/dtc.git
-	make -C "$SRC/dtc" CC="${CROSS_COMPILE}gcc" NO_PYTHON=1 -j"$JOBS" \
+	# Cross build: dtc probes pkg-config for yaml-0.1 at parse time. Point
+	# pkg-config at the target sysroot (via the environment, so the parse-time
+	# $(shell ...) sees it) so it never finds a host libyaml and sets NO_YAML.
+	PKG_CONFIG_LIBDIR="$SYSROOT/lib/pkgconfig" PKG_CONFIG_SYSROOT_DIR="$SYSROOT" \
+		make -C "$SRC/dtc" CC="${CROSS_COMPILE}gcc" NO_PYTHON=1 -j"$JOBS" \
 		libfdt >/dev/null
-	make -C "$SRC/dtc" CC="${CROSS_COMPILE}gcc" NO_PYTHON=1 \
+	PKG_CONFIG_LIBDIR="$SYSROOT/lib/pkgconfig" PKG_CONFIG_SYSROOT_DIR="$SYSROOT" \
+		make -C "$SRC/dtc" CC="${CROSS_COMPILE}gcc" NO_PYTHON=1 \
 		PREFIX="$SYSROOT" install-lib install-includes >/dev/null
 fi
 
