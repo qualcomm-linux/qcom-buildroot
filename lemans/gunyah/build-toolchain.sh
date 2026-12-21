@@ -84,6 +84,7 @@ if [ ! -f "$CLANG_DIR/lib/linux/libclang_rt.builtins-aarch64.a" ]; then
 	B=$SRC/llvm-project/compiler-rt/build
 	rm -rf "$B"
 	cmake -S "$SRC/llvm-project/compiler-rt" -B "$B" -G Ninja \
+		-DCMAKE_SYSROOT="$MUSL" \
 		-DCMAKE_AR="$LLVM/bin/llvm-ar" \
 		-DCMAKE_NM="$LLVM/bin/llvm-nm" \
 		-DCMAKE_RANLIB="$LLVM/bin/llvm-ranlib" \
