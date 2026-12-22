@@ -77,7 +77,7 @@ SZ="$(stat -c%s "$TARBALL")"
 # in ~/.claude.json (or $LAVA_TOKEN) — no login, no AICP cost, no LLM in a
 # plumbing path.
 echo ">> [1/4] minting upload URL via LAVA MCP (direct HTTP, no claude) ..."
-MINT="$(LAVA_URL="$LAVA_URL" CLAUDE_JSON="$CLAUDE_JSON" ${LAVA_TOKEN:+LAVA_TOKEN="$LAVA_TOKEN"} python3 "$(dirname "$0")/../../qcom/lava/mint_lava.py" "$FN" "$SZ")"
+MINT="$(LAVA_URL="$LAVA_URL" CLAUDE_JSON="$CLAUDE_JSON" LAVA_TOKEN="$TOK" python3 "$(dirname "$0")/../../qcom/lava/mint_lava.py" "$FN" "$SZ")"
 [ -n "$MINT" ] || { echo "ERROR: could not mint an upload URL via the MCP (token valid? lava reachable?)" >&2; exit 1; }
 GET_URL="$(printf %s "$MINT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["get_url"])')"
 UP_TOK="$(printf %s "$MINT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')"
@@ -161,7 +161,7 @@ for _ in $(seq 1 "$POLL_MAX"); do
   sleep "$POLL_SECONDS"
 done
 if [ -z "$HEALTH" ]; then
-  echo "WARNING: job $JOB_ID still running after poll cap; check $LAVA_URL/scheduler/job/$JOB_ID" >&2
-  exit 0
+  echo "ERROR: job $JOB_ID not finished after $POLL_MAX polls; see $LAVA_URL/scheduler/job/$JOB_ID" >&2
+  exit 1
 fi
 [ "$HEALTH" = "Complete" ] && exit 0 || exit 2
