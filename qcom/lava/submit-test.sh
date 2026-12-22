@@ -61,7 +61,7 @@ for arg in "$@"; do
   [ -f "$file" ] || { echo "ERROR: $name: file not found: $file" >&2; exit 1; }
   grep -q "<${name}_URL>" "$TMP/job.yaml" || { echo "ERROR: the job has no <${name}_URL>" >&2; exit 1; }
   echo ">> [$n/$#] uploading $(basename "$file") ($name) ..."
-  mint="$(LAVA_URL="$LAVA_URL" CLAUDE_JSON="$CLAUDE_JSON" ${LAVA_TOKEN:+LAVA_TOKEN="$LAVA_TOKEN"} \
+  mint="$(LAVA_URL="$LAVA_URL" CLAUDE_JSON="$CLAUDE_JSON" LAVA_TOKEN="$TOK" \
           python3 "$HERE/mint_lava.py" "$(basename "$file")" "$(stat -c%s "$file")")"
   get_url="$(printf %s "$mint" | python3 -c 'import json,sys;print(json.load(sys.stdin)["get_url"])')"
   secret="$(printf %s "$mint" | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')"
@@ -99,8 +99,8 @@ for _ in $(seq 1 "$POLL_MAX"); do
   sleep "$POLL_SECONDS"
 done
 if [ -z "$HEALTH" ]; then
-  echo "WARNING: job $JOB_ID still running; see $LAVA_URL/scheduler/job/$JOB_ID" >&2
-  exit 0
+  echo "ERROR: job $JOB_ID not finished after $POLL_MAX polls; see $LAVA_URL/scheduler/job/$JOB_ID" >&2
+  exit 1
 fi
 
 # Health Complete only means the job ran to the end, not that every case passed.
