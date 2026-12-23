@@ -354,6 +354,24 @@ help:
 ################################################################################
 # OP-TEE OS
 ################################################################################
+# RPMB-backed secure storage (CFG_RPMB_FS) is off by default upstream
+# (optee_os/mk/config.mk). Lemans/SA8775P needs it for TEE_STORAGE_PRIVATE_RPMB
+# (xtest regression 6000-series RPMB sub-cases) to exist at all.
+#
+# CFG_REE_FS_INTEGRITY_RPMB defaults to CFG_RPMB_FS (config.mk), so enabling
+# the latter silently also makes the REE-FS integrity anchor RPMB-backed.
+# Force it back to the local, non-RPMB anchor so TA loading/secure storage
+# don't depend on RPMB.
+#
+# CFG_RPMB_WRITE_KEY performs a one-time, irreversible hardware key write;
+# keep it off by default and only enable intentionally, with
+# CFG_RPMB_WRITE_KEY_CID pinned to the target device's CID.
+OPTEE_OS_COMMON_EXTRA_FLAGS += \
+	CFG_RPMB_FS=y \
+	CFG_REE_FS_INTEGRITY_RPMB=n \
+	CFG_RPMB_WRITE_KEY=n \
+	O=out/arm
+
 .PHONY: optee-os optee-os-clean
 
 optee-os: optee-os-common
@@ -675,6 +693,7 @@ linux-defconfig:
 		-e TEE \
 		-e OPTEE \
 		-d QCOMTEE \
+		-e RPMB \
 		-e DEVTMPFS \
 		-e EFI_BOOT \
 		-e EFI_ZBOOT \
@@ -1814,8 +1833,11 @@ EDL_BL_FILES = \
 edl-bootloader:
 	@echo "Building OP-TEE with debug flags for edl-bootloader..."
 	$(MAKE) optee-os CFG_TEE_CORE_LOG_LEVEL=4 DEBUG=1 CFG_DEBUG_INFO=y
+	$(MAKE) tfa
 	$(MAKE) u-boot
+	$(MAKE) u-boot-proper
 	$(MAKE) spl
+	$(MAKE) uefi
 	@mkdir -p $(EDL_BL_DIR)
 	$(call stage-flash-files,$(EDL_BL_FILES),$(EDL_BL_DIR))
 	@# Copy the debug-built tz.mbn (signed SPL) and uefi.elf into the package
@@ -1826,7 +1848,9 @@ edl-bootloader:
 	$(MAKE) optee-os
 	$(MAKE) tfa
 	$(MAKE) u-boot
+	$(MAKE) u-boot-proper
 	$(MAKE) spl
+	$(MAKE) uefi
 	@# qupv3fw.elf + patch rawprogram4 to populate qupfw_a/b
 	@if   [ -f "$(CURDIR)/lemans/input/qupv3fw.elf" ]; then \
 	    cp "$(CURDIR)/lemans/input/qupv3fw.elf" "$(EDL_BL_DIR)/qupv3fw.elf"; \
