@@ -1833,8 +1833,11 @@ EDL_BL_FILES = \
 edl-bootloader:
 	@echo "Building OP-TEE with debug flags for edl-bootloader..."
 	$(MAKE) optee-os CFG_TEE_CORE_LOG_LEVEL=4 DEBUG=1 CFG_DEBUG_INFO=y
+	$(MAKE) tfa
 	$(MAKE) u-boot
+	$(MAKE) u-boot-proper
 	$(MAKE) spl
+	$(MAKE) uefi
 	@mkdir -p $(EDL_BL_DIR)
 	$(call stage-flash-files,$(EDL_BL_FILES),$(EDL_BL_DIR))
 	@# Copy the debug-built tz.mbn (signed SPL) and uefi.elf into the package
@@ -1845,7 +1848,9 @@ edl-bootloader:
 	$(MAKE) optee-os
 	$(MAKE) tfa
 	$(MAKE) u-boot
+	$(MAKE) u-boot-proper
 	$(MAKE) spl
+	$(MAKE) uefi
 	@# qupv3fw.elf + patch rawprogram4 to populate qupfw_a/b
 	@if   [ -f "$(CURDIR)/lemans/input/qupv3fw.elf" ]; then \
 	    cp "$(CURDIR)/lemans/input/qupv3fw.elf" "$(EDL_BL_DIR)/qupv3fw.elf"; \
