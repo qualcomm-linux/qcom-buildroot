@@ -354,6 +354,24 @@ help:
 ################################################################################
 # OP-TEE OS
 ################################################################################
+# RPMB-backed secure storage (CFG_RPMB_FS) is off by default upstream
+# (optee_os/mk/config.mk). Lemans/SA8775P needs it for TEE_STORAGE_PRIVATE_RPMB
+# (xtest regression 6000-series RPMB sub-cases) to exist at all.
+#
+# CFG_REE_FS_INTEGRITY_RPMB defaults to CFG_RPMB_FS (config.mk), so enabling
+# the latter silently also makes the REE-FS integrity anchor RPMB-backed.
+# Force it back to the local, non-RPMB anchor so TA loading/secure storage
+# don't depend on RPMB.
+#
+# CFG_RPMB_WRITE_KEY performs a one-time, irreversible hardware key write;
+# keep it off by default and only enable intentionally, with
+# CFG_RPMB_WRITE_KEY_CID pinned to the target device's CID.
+OPTEE_OS_COMMON_EXTRA_FLAGS += \
+	CFG_RPMB_FS=y \
+	CFG_REE_FS_INTEGRITY_RPMB=n \
+	CFG_RPMB_WRITE_KEY=n \
+	O=out/arm
+
 .PHONY: optee-os optee-os-clean
 
 optee-os: optee-os-common
@@ -675,6 +693,7 @@ linux-defconfig:
 		-e TEE \
 		-e OPTEE \
 		-d QCOMTEE \
+		-e RPMB \
 		-e DEVTMPFS \
 		-e EFI_BOOT \
 		-e EFI_ZBOOT \
